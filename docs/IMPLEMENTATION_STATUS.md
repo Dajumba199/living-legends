@@ -17,7 +17,7 @@ save/load round-trip, determinism, backup, WAL, and the 100-year simulation.
 | Feature | Status | Notes |
 | --- | --- | --- |
 | SQLite schema (9 domain tables + `schema_migrations`) | **VERIFIED** | Created by `0001_initial` + runner; table-existence and FK/cascade tests pass. |
-| Migration runner | **VERIFIED** | 2 migrations (`0001_initial`, `0002_pending_event_and_index_cleanup`); idempotency, schema, and unknown-migration tests pass (4 unit tests). |
+| Migration runner | **VERIFIED** | 3 migrations (`0001_initial`, `0002_pending_event_and_index_cleanup`, `0003_dynasty`); idempotency, schema, and unknown-migration tests pass (4 unit tests). |
 | Save/load round-trip (`SaveRepository`) | **VERIFIED** | Byte-exact round-trip across 24 integration tests. |
 | Deterministic RNG persistence | **VERIFIED** | Full SplitMix64 state persisted; 5000-draw continuation test is identical. |
 | Backup (`VACUUM INTO`) | **VERIFIED** | `backup_roundtrip` opens the backup and loads identical state. |
@@ -32,6 +32,7 @@ save/load round-trip, determinism, backup, WAL, and the 100-year simulation.
 | `SaveRepository` (list/delete/metadata/save_exists) | **VERIFIED** | Exercised by multi-slot, delete+cascade, and error tests. |
 | `game-cloud` cloud-save trait (no impl) | **TESTED** | `CloudSaveProvider` / `AuthProvider` traits and types only; 2 serde/error unit tests. |
 | CI (Windows + Linux) | **VERIFIED** | `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, debug + release tests on Ubuntu & Windows. |
+| Dynasty (spouse, heirs, succession) | **VERIFIED** | `dynasty` module: `marry`, `add_heir`, `age_heirs`, `succeed`; 6 integration tests; heirs persist through `0003_dynasty`. |
 | Cloud backend implementation | **NOT STARTED** | No provider is implemented or shipped. |
 | Android build | **NOT STARTED** | No Android SDK on this machine; target untested. |
 | Tauri / React UI | **VERIFIED** | `apps/desktop` (React 19 + TypeScript + Vite + Tauri 2): Save Hall, New Life modal, Character Dossier, Active Stage, Chronicle, Memorial view, plus `DesktopService` tests. |

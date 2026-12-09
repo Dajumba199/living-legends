@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use uuid::Uuid;
 
-use game_core::{Character, GameCalendar, GameState, InventoryItem, LifeEvent, RngState, World};
+use game_core::{
+    Character, GameCalendar, GameState, Heir, InventoryItem, LifeEvent, RngState, World,
+};
 
 use crate::error::{Result, StorageError};
 
@@ -332,8 +334,8 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
     let c = &state.character;
     let cid = c.id.to_string();
     tx.execute(
-        "INSERT INTO characters (id, save_id, name, species, age_years, health, gold, is_alive, profession)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO characters (id, save_id, name, species, age_years, health, gold, is_alive, profession, spouse)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             cid,
             save_id,
@@ -344,8 +346,25 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
             c.gold,
             c.is_alive as i64,
             c.profession,
+            c.spouse,
         ],
     )?;
+    {
+        let mut stmt = tx.prepare_cached(
+            "INSERT INTO character_heirs (save_id, character_id, position, name, age_years, traits)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        for (position, heir) in c.children.iter().enumerate() {
+            stmt.execute(params![
+                save_id,
+                cid,
+                position as i64,
+                heir.name,
+                heir.age_years as i64,
+                heir.traits.join("|"),
+            ])?;
+        }
+    }
     {
         let mut stmt = tx.prepare_cached(
             "INSERT INTO character_attributes (save_id, character_id, key, value) VALUES (?1, ?2, ?3, ?4)",
@@ -430,9 +449,9 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
 }
 
 fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
-    let (cid, name, species, age_years, health, gold, is_alive, profession) = conn
+    let (cid, name, species, age_years, health, gold, is_alive, profession, spouse) = conn
         .query_row(
-            "SELECT id, name, species, age_years, health, gold, is_alive, profession
+            "SELECT id, name, species, age_years, health, gold, is_alive, profession, spouse
              FROM characters WHERE save_id = ?1 ORDER BY rowid ASC LIMIT 1",
             [save_id],
             |r| {
@@ -445,6 +464,7 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
                     r.get::<_, i64>(5)?,
                     r.get::<_, i64>(6)?,
                     r.get::<_, Option<String>>(7)?,
+                    r.get::<_, Option<String>>(8)?,
                 ))
             },
         )
@@ -574,6 +594,32 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
         }
     }
 
+    let mut heirs = Vec::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT name, age_years, traits FROM character_heirs
+             WHERE save_id = ?1 AND character_id = ?2 ORDER BY position",
+        )?;
+        for row in stmt.query_map([save_id, &cid], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })? {
+            let (heir_name, heir_age, traits_joined) = row?;
+            heirs.push(Heir {
+                name: heir_name,
+                age_years: to_u32(heir_age, "character_heirs.age_years")?,
+                traits: traits_joined
+                    .split('|')
+                    .filter(|t| !t.is_empty())
+                    .map(|t| t.to_string())
+                    .collect(),
+            });
+        }
+    }
+
     Ok(GameState {
         character: Character {
             id: parse_uuid(&cid)?,
@@ -588,6 +634,8 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
             skills,
             traits,
             inventory,
+            spouse,
+            children: heirs,
         },
         world: World {
             name: world_name,

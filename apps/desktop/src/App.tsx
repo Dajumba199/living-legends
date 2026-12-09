@@ -9,6 +9,7 @@ import {
   listSaves,
   loadLife,
   shopCatalog,
+  succeedLife,
 } from "./api/gameApi";
 import { ActiveStage } from "./components/ActiveStage";
 import { CharacterDossier } from "./components/CharacterDossier";
@@ -157,6 +158,22 @@ export const App: React.FC = () => {
     await refreshSaves();
   };
 
+  const handleSucceed = useCallback(async () => {
+    if (!session || busy) return;
+    setBusy(true);
+    try {
+      const snapshot = await succeedLife(session.save_id);
+      setSession(snapshot);
+      setLastDelta(null);
+      await refreshSaves();
+    } catch (err) {
+      const key = err instanceof Error ? err.message : String(err);
+      notify(key === "no heir" ? t("successionFailed") : key, true);
+    } finally {
+      setBusy(false);
+    }
+  }, [session, busy, notify, refreshSaves]);
+
   const openMarket = useCallback(async () => {
     if (!session) return;
     try {
@@ -292,6 +309,7 @@ export const App: React.FC = () => {
           state={session.state}
           onReturnToHall={() => void handleReturnToHall()}
           onNewLife={() => setShowNewModal(true)}
+          onSucceed={() => void handleSucceed()}
         />
       ) : (
         <main className="game-workspace">

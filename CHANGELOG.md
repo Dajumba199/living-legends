@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   every childhood year after age 1 offers at least two events to choose from,
   plus `EVENT_COOLDOWN_YEARS` so a repeatable event cannot fire again too soon.
 
+- **Dynasty** — marriage now records a named spouse, `first_child` adds an heir,
+  children age with their parent, and a dead character can hand the life on:
+  succession moves the story to the eldest child with half the estate, a third
+  of the parent's skills and their traits (marriage itself excluded).
+  Schema: migration `0003_dynasty` (`characters.spouse`, `character_heirs`).
+
 ### Fixed
 
 - Composite `(save_id, id)` primary key for `characters` so the same state can

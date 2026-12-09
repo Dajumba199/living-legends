@@ -105,6 +105,24 @@ export const CharacterDossier: React.FC<CharacterDossierProps> = ({
         </div>
       )}
 
+      {(character.spouse || character.children.length > 0) && (
+        <div>
+          <h3 className="dossier-section-label">{t("family")}</h3>
+          <div className="dossier-tags">
+            {character.spouse && (
+              <span className="tag">
+                {t("spouseLabel")}: {character.spouse}
+              </span>
+            )}
+            {character.children.map((child) => (
+              <span key={child.name} className="tag tabular">
+                {t("childLine", { name: child.name, age: child.age_years })}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div>
         <h3 className="dossier-section-label">{t("traits")}</h3>
         {character.traits.length === 0 ? (
