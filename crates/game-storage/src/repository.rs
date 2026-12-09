@@ -1,6 +1,6 @@
 //! Save/load repository: maps `game_core::GameState` to the relational schema.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use uuid::Uuid;
@@ -187,27 +187,27 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
     )?;
     for (k, v) in &c.attributes {
         tx.execute(
-            "INSERT INTO character_attributes (character_id, key, value) VALUES (?1, ?2, ?3)",
-            params![cid, k, v],
+            "INSERT INTO character_attributes (save_id, character_id, key, value) VALUES (?1, ?2, ?3, ?4)",
+            params![save_id, cid, k, v],
         )?;
     }
     for (k, v) in &c.skills {
         tx.execute(
-            "INSERT INTO character_skills (character_id, key, value) VALUES (?1, ?2, ?3)",
-            params![cid, k, v],
+            "INSERT INTO character_skills (save_id, character_id, key, value) VALUES (?1, ?2, ?3, ?4)",
+            params![save_id, cid, k, v],
         )?;
     }
     for t in &c.traits {
         tx.execute(
-            "INSERT INTO character_traits (character_id, trait) VALUES (?1, ?2)",
-            params![cid, t],
+            "INSERT INTO character_traits (save_id, character_id, trait) VALUES (?1, ?2, ?3)",
+            params![save_id, cid, t],
         )?;
     }
     for item in &c.inventory {
         tx.execute(
-            "INSERT INTO character_inventory (character_id, item_id, name, quantity)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![cid, item.item_id, item.name, item.quantity],
+            "INSERT INTO character_inventory (save_id, character_id, item_id, name, quantity)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![save_id, cid, item.item_id, item.name, item.quantity],
         )?;
     }
     tx.execute(
@@ -265,8 +265,8 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
 
     let (name, species, age_years, health, gold, is_alive, profession) = conn.query_row(
         "SELECT name, species, age_years, health, gold, is_alive, profession
-         FROM characters WHERE id = ?1",
-        [&cid],
+         FROM characters WHERE save_id = ?1 AND id = ?2",
+        [save_id, &cid],
         |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -282,9 +282,10 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
 
     let mut attributes = BTreeMap::new();
     {
-        let mut stmt =
-            conn.prepare("SELECT key, value FROM character_attributes WHERE character_id = ?1")?;
-        for row in stmt.query_map([&cid], |r| {
+        let mut stmt = conn.prepare(
+            "SELECT key, value FROM character_attributes WHERE save_id = ?1 AND character_id = ?2",
+        )?;
+        for row in stmt.query_map([save_id, &cid], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
         })? {
             let (k, v) = row?;
@@ -293,30 +294,32 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
     }
     let mut skills = BTreeMap::new();
     {
-        let mut stmt =
-            conn.prepare("SELECT key, value FROM character_skills WHERE character_id = ?1")?;
-        for row in stmt.query_map([&cid], |r| {
+        let mut stmt = conn.prepare(
+            "SELECT key, value FROM character_skills WHERE save_id = ?1 AND character_id = ?2",
+        )?;
+        for row in stmt.query_map([save_id, &cid], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
         })? {
             let (k, v) = row?;
             skills.insert(k, v);
         }
     }
-    let mut traits = Vec::new();
+    let mut traits = BTreeSet::new();
     {
-        let mut stmt =
-            conn.prepare("SELECT trait FROM character_traits WHERE character_id = ?1 ORDER BY id")?;
-        for row in stmt.query_map([&cid], |r| r.get::<_, String>(0))? {
-            traits.push(row?);
+        let mut stmt = conn.prepare(
+            "SELECT trait FROM character_traits WHERE save_id = ?1 AND character_id = ?2",
+        )?;
+        for row in stmt.query_map([save_id, &cid], |r| r.get::<_, String>(0))? {
+            traits.insert(row?);
         }
     }
     let mut inventory = Vec::new();
     {
         let mut stmt = conn.prepare(
             "SELECT item_id, name, quantity FROM character_inventory
-             WHERE character_id = ?1 ORDER BY id",
+             WHERE save_id = ?1 AND character_id = ?2 ORDER BY id",
         )?;
-        for row in stmt.query_map([&cid], |r| {
+        for row in stmt.query_map([save_id, &cid], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,

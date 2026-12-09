@@ -28,8 +28,8 @@ erDiagram
         text last_played_at
     }
     characters {
-        text id PK "UUID v4"
-        text save_id FK
+        text id PK "UUID v4 (PK is save_id + id)"
+        text save_id PK,FK
         text name
         text species
         integer age_years
@@ -73,10 +73,10 @@ above; their full definitions are in the DDL below.)
 | Table | Primary key | Notes |
 | --- | --- | --- |
 | `saves` | `TEXT` (UUID v4) | Client-generated UUID; never exposed to the user as a sortable/guessable integer. |
-| `characters` | `TEXT` (UUID v4) | Same rationale; a character may eventually be referenced across saves. |
-| `character_attributes` | `INTEGER AUTOINCREMENT` | Synthetic key; identity is `(character_id, key)` via `UNIQUE`. |
-| `character_skills` | `INTEGER AUTOINCREMENT` | Same; `UNIQUE (character_id, key)`. |
-| `character_traits` | `INTEGER AUTOINCREMENT` | Same; `UNIQUE (character_id, trait)`. |
+| `characters` | `(save_id, id)` | `id` is the character UUID; keyed per save so the same character can be stored in several slots. |
+| `character_attributes` | `INTEGER AUTOINCREMENT` | Synthetic key; identity is `(save_id, character_id, key)` via `UNIQUE`. |
+| `character_skills` | `INTEGER AUTOINCREMENT` | Same; `UNIQUE (save_id, character_id, key)`. |
+| `character_traits` | `INTEGER AUTOINCREMENT` | Same; `UNIQUE (save_id, character_id, trait)`. |
 | `character_inventory` | `INTEGER AUTOINCREMENT` | Same; rows are item instances (stack by `quantity`). |
 | `world_state` | `TEXT` `save_id` | 1:1 with a save — the save id *is* the key. |
 | `simulation_state` | `TEXT` `save_id` | 1:1 with a save. |
@@ -94,10 +94,10 @@ All FKs are declared `ON DELETE CASCADE` so deleting a save removes every
 dependent row in one statement, with no orphan cleanup in application code:
 
 - `characters.save_id → saves.id` (CASCADE)
-- `character_attributes.character_id → characters.id` (CASCADE)
-- `character_skills.character_id → characters.id` (CASCADE)
-- `character_traits.character_id → characters.id` (CASCADE)
-- `character_inventory.character_id → characters.id` (CASCADE)
+- `character_attributes.(save_id, character_id) → characters.(save_id, id)` (CASCADE)
+- `character_skills.(save_id, character_id) → characters.(save_id, id)` (CASCADE)
+- `character_traits.(save_id, character_id) → characters.(save_id, id)` (CASCADE)
+- `character_inventory.(save_id, character_id) → characters.(save_id, id)` (CASCADE)
 - `world_state.save_id → saves.id` (CASCADE, 1:1)
 - `simulation_state.save_id → saves.id` (CASCADE, 1:1)
 - `life_events.save_id → saves.id` (CASCADE, 1:N)
@@ -110,18 +110,19 @@ are rejected and that deletes cascade.
 
 Indexes exist only where queries filter or order by a foreign key:
 
-- `idx_characters_save` on `characters(save_id)` — look up the character(s) of a save.
-- `idx_attributes_character` on `character_attributes(character_id)`.
-- `idx_skills_character` on `character_skills(character_id)`.
-- `idx_traits_character` on `character_traits(character_id)`.
-- `idx_inventory_character` on `character_inventory(character_id)`.
+- `characters` needs no extra index: its `(save_id, id)` primary key serves
+  "the character(s) of a save".
+- `idx_attributes_character` on `character_attributes(save_id, character_id)`.
+- `idx_skills_character` on `character_skills(save_id, character_id)`.
+- `idx_traits_character` on `character_traits(save_id, character_id)`.
+- `idx_inventory_character` on `character_inventory(save_id, character_id)`.
 - `idx_life_events_save` on `life_events(save_id, sequence)` — the event log is
   always read ordered by `sequence` within a save, so the index also serves as
   the sort.
 
 `world_state` and `simulation_state` need no extra index: their `save_id`
 primary key is already a covering key for the 1:1 lookup. The `UNIQUE`
-constraints on the `character_*` child tables (`(character_id, key)`, etc.) are
+constraints on the `character_*` child tables (`(save_id, character_id, key)`, etc.) are
 backed by implicit indexes, which doubles as the lookup path.
 
 ## 5. Normalization rationale
@@ -129,9 +130,9 @@ backed by implicit indexes, which doubles as the lookup path.
 The schema is in third normal form for its current scope:
 
 - Key/value pairs that are inherently a map (`attributes`, `skills`) are stored
-  as `(character_id, key, value)` rows rather than hard-coded columns, so adding
+  as `(save_id, character_id, key, value)` rows rather than hard-coded columns, so adding
   a new attribute or skill never requires a migration.
-- Traits are a set (`(character_id, trait)` with a `UNIQUE` constraint).
+- Traits are a set: `BTreeSet<String>` in `game-core`, `UNIQUE (save_id, character_id, trait)` here.
 - Inventory items are rows with a stack `quantity`, not a serialized blob, so a
   single item can be queried or summed.
 - World generation parameters (`world_state`) and simulation progress
@@ -176,8 +177,9 @@ CREATE TABLE saves (
 
 -- Player/NPC character identity and scalar state.
 -- MVP writes one player character per save; the table allows more later.
+-- Keyed by (save_id, id): the same character may live in several save slots.
 CREATE TABLE characters (
-    id          TEXT PRIMARY KEY,               -- UUID v4
+    id          TEXT NOT NULL,                  -- UUID v4
     save_id     TEXT NOT NULL REFERENCES saves(id) ON DELETE CASCADE,
     name        TEXT NOT NULL,
     species     TEXT NOT NULL,
@@ -185,44 +187,52 @@ CREATE TABLE characters (
     health      INTEGER NOT NULL DEFAULT 100,
     gold        INTEGER NOT NULL DEFAULT 0,
     is_alive    INTEGER NOT NULL DEFAULT 1,     -- SQLite BOOLEAN
-    profession  TEXT
+    profession  TEXT,
+    PRIMARY KEY (save_id, id)
 );
-CREATE INDEX idx_characters_save ON characters(save_id);
 
 CREATE TABLE character_attributes (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     key          TEXT NOT NULL,
     value        INTEGER NOT NULL,
-    UNIQUE (character_id, key)
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE,
+    UNIQUE (save_id, character_id, key)
 );
-CREATE INDEX idx_attributes_character ON character_attributes(character_id);
+CREATE INDEX idx_attributes_character ON character_attributes(save_id, character_id);
 
 CREATE TABLE character_skills (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     key          TEXT NOT NULL,
     value        INTEGER NOT NULL,
-    UNIQUE (character_id, key)
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE,
+    UNIQUE (save_id, character_id, key)
 );
-CREATE INDEX idx_skills_character ON character_skills(character_id);
+CREATE INDEX idx_skills_character ON character_skills(save_id, character_id);
 
 CREATE TABLE character_traits (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     trait        TEXT NOT NULL,
-    UNIQUE (character_id, trait)
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE,
+    UNIQUE (save_id, character_id, trait)
 );
-CREATE INDEX idx_traits_character ON character_traits(character_id);
+CREATE INDEX idx_traits_character ON character_traits(save_id, character_id);
 
 CREATE TABLE character_inventory (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     item_id      TEXT NOT NULL,
     name         TEXT NOT NULL,
-    quantity     INTEGER NOT NULL DEFAULT 1
+    quantity     INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE
 );
-CREATE INDEX idx_inventory_character ON character_inventory(character_id);
+CREATE INDEX idx_inventory_character ON character_inventory(save_id, character_id);
 
 -- World identity + generation parameters (one row per save for MVP).
 CREATE TABLE world_state (

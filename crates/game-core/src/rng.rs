@@ -54,14 +54,23 @@ impl RngState {
     /// negligible for simulation use.
     pub fn range_i64(&mut self, lo: i64, hi: i64) -> i64 {
         assert!(lo <= hi, "range_i64: lo > hi");
-        let span = (hi - lo) as u64;
-        lo.wrapping_add((self.next_u64() % (span + 1)) as i64)
+        // Wrapping math: the span of e.g. [i64::MIN, i64::MAX] overflows i64.
+        let span = hi.wrapping_sub(lo) as u64;
+        let draw = self.next_u64();
+        if span == u64::MAX {
+            return draw as i64;
+        }
+        lo.wrapping_add((draw % (span + 1)) as i64)
     }
 
     pub fn range_i32(&mut self, lo: i32, hi: i32) -> i32 {
         assert!(lo <= hi, "range_i32: lo > hi");
-        let span = (hi - lo) as u32;
-        lo.wrapping_add((self.next_u64() as u32 % (span + 1)) as i32)
+        let span = hi.wrapping_sub(lo) as u32;
+        let draw = self.next_u64() as u32;
+        if span == u32::MAX {
+            return draw as i32;
+        }
+        lo.wrapping_add((draw % (span + 1)) as i32)
     }
 
     /// Returns `true` with probability `p` in `[0.0, 1.0]`.
@@ -75,6 +84,21 @@ impl RngState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ranges_handle_extreme_bounds() {
+        let mut r = RngState::seed(5);
+        for _ in 0..1000 {
+            r.range_i64(i64::MIN, i64::MAX);
+            r.range_i32(i32::MIN, i32::MAX);
+            let v = r.range_i64(-10, i64::MAX);
+            assert!(v >= -10);
+            let w = r.range_i32(i32::MIN, 3);
+            assert!(w <= 3);
+        }
+        assert_eq!(r.range_i64(7, 7), 7);
+        assert_eq!(r.range_i32(-4, -4), -4);
+    }
 
     #[test]
     fn same_seed_same_sequence() {

@@ -1,7 +1,7 @@
 //! Character identity and scalar state. MVP models a single player character;
 //! NPCs, families and dynasties reuse these types later.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -25,7 +25,7 @@ pub struct Character {
     pub profession: Option<String>,
     pub attributes: BTreeMap<String, i64>,
     pub skills: BTreeMap<String, i64>,
-    pub traits: Vec<String>,
+    pub traits: BTreeSet<String>,
     pub inventory: Vec<InventoryItem>,
 }
 
@@ -42,7 +42,7 @@ impl Character {
             profession: None,
             attributes: BTreeMap::new(),
             skills: BTreeMap::new(),
-            traits: Vec::new(),
+            traits: BTreeSet::new(),
             inventory: Vec::new(),
         }
     }
