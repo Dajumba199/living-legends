@@ -7,6 +7,8 @@ import {
   deleteLife,
   listSaves,
   loadLife,
+  performActivity,
+  useItem,
 } from "./api/gameApi";
 import { ActiveStage } from "./components/ActiveStage";
 import { CharacterDossier } from "./components/CharacterDossier";
@@ -15,7 +17,12 @@ import { ArrowLeftIcon, CheckIcon } from "./components/Icons";
 import { MemorialView } from "./components/MemorialView";
 import { NewLifeModal } from "./components/NewLifeModal";
 import { SaveHall } from "./components/SaveHall";
-import type { SaveSlotSummary, SessionSnapshot, TurnDelta } from "./types/game";
+import type {
+  Appearance,
+  SaveSlotSummary,
+  SessionSnapshot,
+  TurnDelta,
+} from "./types/game";
 
 interface ToastState {
   message: string;
@@ -53,10 +60,15 @@ export const App: React.FC = () => {
     void refreshSaves();
   }, [refreshSaves]);
 
-  const handleCreateLife = async (name: string, species: string, seed?: number) => {
+  const handleCreateLife = async (
+    name: string,
+    species: string,
+    seed?: number,
+    appearance?: Appearance,
+  ) => {
     setBusy(true);
     try {
-      const snap = await createLife(name, species, seed);
+      const snap = await createLife(name, species, seed, appearance);
       setSession(snap);
       setLastDelta(null);
       setShowNewModal(false);
@@ -105,6 +117,41 @@ export const App: React.FC = () => {
         const res = await chooseOption(session.save_id, choiceIndex);
         setSession(res.snapshot);
         setLastDelta(res.delta);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [session, busy, notify],
+  );
+
+  const handlePerformActivity = useCallback(
+    async (activityId: string) => {
+      if (!session || busy) return;
+      setBusy(true);
+      try {
+        const res = await performActivity(session.save_id, activityId);
+        setSession(res.snapshot);
+        setLastDelta(res.delta);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [session, busy, notify],
+  );
+
+  const handleUseItem = useCallback(
+    async (itemId: string) => {
+      if (!session || busy) return;
+      setBusy(true);
+      try {
+        const res = await useItem(session.save_id, itemId);
+        setSession(res.snapshot);
+        setLastDelta(res.delta);
+        notify("Used Healing Draught (+25 Vitality).");
       } catch (err) {
         notify(err instanceof Error ? err.message : String(err), true);
       } finally {
@@ -169,7 +216,6 @@ export const App: React.FC = () => {
           }
         }
       } else if ((e.key === "Enter" || e.key === " ") && !busy) {
-        // Avoid triggering when a button already has focus (let click handle it).
         if (target && target.tagName === "BUTTON") return;
         e.preventDefault();
         void handleAdvanceYear();
@@ -227,15 +273,20 @@ export const App: React.FC = () => {
           <CharacterDossier
             character={session.state.character}
             year={session.state.calendar.year}
+            busy={busy}
+            onUseItem={(itemId) => void handleUseItem(itemId)}
           />
           <ActiveStage
             age={session.state.character.age_years}
             calendar={session.state.calendar}
+            actionsRemaining={session.state.actions_remaining}
             pendingEvent={session.pending_event}
+            activities={session.available_activities}
             lastDelta={lastDelta}
             busy={busy}
             onAdvanceYear={() => void handleAdvanceYear()}
             onChoose={(idx) => void handleChoose(idx)}
+            onPerformActivity={(id) => void handlePerformActivity(id)}
           />
           <ChroniclePanel events={session.state.event_log} />
         </main>

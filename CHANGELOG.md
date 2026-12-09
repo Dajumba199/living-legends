@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Portrait Customizer & Deep Gameplay (`feat/deep-gameplay-and-portraits`)**:
+  - `Appearance` struct + layered SVG `CharacterPortrait` (skin tone, hair style/color, eye style/color, facial hair, accessories, species ears, and age graying) in New Life customizer, Save Hall, Dossier, and Memorial.
+  - 4 active attributes (`STR`, `INT`, `CHA`, `END`), species starting bonuses & distinct lifespans, `Mood`, `Fame` / Legend Rank, annual profession wages, probabilistic deterministic `SkillCheck`s (with live `%` badges), 2 annual Activities per year, and usable/passive Inventory items.
+  - Expanded event catalog to **42 events** across childhood, youth, adulthood, careers, adventure, intrigue, elder years, and species/fame milestones.
+  - SQLite migration `0003_appearance_and_depth` + `perform_activity_cmd` / `use_item_cmd` Tauri commands.
+
+### Added (Desktop UI)
+
 - **`apps/desktop` (Tauri 2 + React + TypeScript UI)** — full desktop GUI with
   Save Hall, New Life modal, Character Dossier (vitality, treasury, traits,
   skills), Active Stage (event crossroads, keyboard shortcuts `1-3` /

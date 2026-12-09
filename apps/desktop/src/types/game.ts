@@ -1,3 +1,13 @@
+export interface Appearance {
+  skin_tone: number;
+  hair_style: number;
+  hair_color: number;
+  eye_style: number;
+  eye_color: number;
+  facial_hair: number;
+  accessory: number;
+}
+
 export interface SaveSlotSummary {
   id: string;
   name: string;
@@ -13,6 +23,8 @@ export interface SaveSlotSummary {
   is_alive: boolean;
   profession: string | null;
   year: number;
+  fame: number;
+  appearance: Appearance;
 }
 
 export interface InventoryItem {
@@ -28,12 +40,15 @@ export interface Character {
   age_years: number;
   health: number;
   gold: number;
+  mood: number;
+  fame: number;
   is_alive: boolean;
   profession: string | null;
   attributes: Record<string, number>;
   skills: Record<string, number>;
   traits: string[];
   inventory: InventoryItem[];
+  appearance: Appearance;
 }
 
 export interface World {
@@ -70,6 +85,7 @@ export interface GameState {
   rng: RngState;
   event_log: LifeEvent[];
   pending_event_id: string | null;
+  actions_remaining: number;
 }
 
 export interface ChoiceView {
@@ -78,6 +94,8 @@ export interface ChoiceView {
   gold_delta: number;
   health_delta: number;
   affordable: boolean;
+  check_stat: string | null;
+  success_chance: number | null;
 }
 
 export interface EventView {
@@ -85,6 +103,14 @@ export interface EventView {
   title: string;
   text: string;
   choices: ChoiceView[];
+}
+
+export interface ActivityView {
+  id: string;
+  label: string;
+  description: string;
+  gold_cost: number;
+  available: boolean;
 }
 
 export interface SkillDelta {
@@ -97,6 +123,10 @@ export interface TurnDelta {
   aged_to: number;
   health_delta: number;
   gold_delta: number;
+  mood_delta: number;
+  fame_delta: number;
+  annual_wage: number;
+  check_succeeded: boolean | null;
   new_traits: string[];
   removed_traits: string[];
   skill_deltas: SkillDelta[];
@@ -108,6 +138,7 @@ export interface SessionSnapshot {
   save_name: string;
   state: GameState;
   pending_event: EventView | null;
+  available_activities: ActivityView[];
 }
 
 export interface TurnResult {

@@ -1,11 +1,20 @@
 import React from "react";
 import type { GameState } from "../types/game";
-import { ArrowLeftIcon, MemorialIcon, PlusIcon } from "./Icons";
+import { CharacterPortrait } from "./CharacterPortrait";
+import { ArrowLeftIcon, PlusIcon } from "./Icons";
 
 interface MemorialViewProps {
   state: GameState;
   onReturnToHall: () => void;
   onNewLife: () => void;
+}
+
+function legendRank(fame: number): string {
+  if (fame >= 140) return "Living Legend";
+  if (fame >= 80) return "Hero of the Realm";
+  if (fame >= 40) return "Renowned";
+  if (fame >= 15) return "Local Name";
+  return "Unknown";
 }
 
 export const MemorialView: React.FC<MemorialViewProps> = ({
@@ -21,12 +30,19 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
     <main className="memorial-wrap">
       <article className="memorial-card">
         <header className="memorial-head">
-          <div className="memorial-icon">
-            <MemorialIcon size={24} />
+          <div style={{ display: "inline-flex", marginBottom: "12px" }}>
+            <CharacterPortrait
+              appearance={character.appearance}
+              species={character.species}
+              ageYears={character.age_years}
+              isAlive={false}
+              size={96}
+            />
           </div>
           <h1 className="memorial-title">{character.name}</h1>
           <p className="memorial-sub">
-            {character.species} · Lived {character.age_years} years
+            {character.species} · {legendRank(character.fame)} · Lived{" "}
+            {character.age_years} years
             {deathEntry ? ` · ${deathEntry.description}` : ""}
           </p>
         </header>
@@ -37,12 +53,12 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
             <div className="memorial-stat-val">{character.gold} Gold</div>
           </div>
           <div className="memorial-stat">
-            <div className="memorial-stat-label">Profession</div>
-            <div className="memorial-stat-val">{character.profession ?? "None"}</div>
+            <div className="memorial-stat-label">Fame</div>
+            <div className="memorial-stat-val">{character.fame}</div>
           </div>
           <div className="memorial-stat">
-            <div className="memorial-stat-label">Traits Earned</div>
-            <div className="memorial-stat-val">{character.traits.length}</div>
+            <div className="memorial-stat-label">Profession</div>
+            <div className="memorial-stat-val">{character.profession ?? "None"}</div>
           </div>
           <div className="memorial-stat">
             <div className="memorial-stat-label">Chronicle Entries</div>
@@ -50,7 +66,7 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
           </div>
         </div>
 
-        {(character.traits.length > 0 || skills.length > 0) && (
+        {(character.traits.length > 0 || skills.length > 0 || character.inventory.length > 0) && (
           <div style={{ display: "grid", gap: "16px" }}>
             {character.traits.length > 0 && (
               <div>
@@ -71,6 +87,18 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
                   {skills.map(([k, v]) => (
                     <span key={k} className="tag tabular" style={{ textTransform: "capitalize" }}>
                       {k}: {v}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {character.inventory.length > 0 && (
+              <div>
+                <h2 className="dossier-section-label">Heirlooms & Gear</h2>
+                <div className="dossier-tags">
+                  {character.inventory.map((it) => (
+                    <span key={it.item_id} className="tag tabular">
+                      {it.name} ×{it.quantity}
                     </span>
                   ))}
                 </div>

@@ -1,25 +1,37 @@
 import React from "react";
-import type { EventView, GameCalendar, TurnDelta } from "../types/game";
+import type { ActivityView, EventView, GameCalendar, TurnDelta } from "../types/game";
 import { HourglassIcon } from "./Icons";
 
 interface ActiveStageProps {
   age: number;
   calendar: GameCalendar;
+  actionsRemaining: number;
   pendingEvent: EventView | null;
+  activities: ActivityView[];
   lastDelta: TurnDelta | null;
   busy: boolean;
   onAdvanceYear: () => void;
   onChoose: (choiceIndex: number) => void;
+  onPerformActivity: (activityId: string) => void;
+}
+
+function chanceClass(pct: number): string {
+  if (pct >= 70) return "chance-high";
+  if (pct >= 45) return "chance-mid";
+  return "chance-low";
 }
 
 export const ActiveStage: React.FC<ActiveStageProps> = ({
   age,
   calendar,
+  actionsRemaining,
   pendingEvent,
+  activities,
   lastDelta,
   busy,
   onAdvanceYear,
   onChoose,
+  onPerformActivity,
 }) => {
   return (
     <section className="panel stage-panel" aria-label="Active Stage">
@@ -28,7 +40,9 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
           Year {calendar.year} · Age {age}
         </span>
         <span className="stage-calendar tabular">
-          Month {calendar.month}, Day {calendar.day}
+          {pendingEvent
+            ? `Month ${calendar.month}, Day ${calendar.day}`
+            : `${actionsRemaining} / 2 Annual Actions Left`}
         </span>
       </div>
 
@@ -55,11 +69,22 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
                     <span className="choice-key tabular">{ch.index + 1}</span>
                     <span className="choice-label">{ch.label}</span>
                   </span>
-                  {cost > 0 && (
-                    <span className={`choice-cost tabular ${ch.affordable ? "" : "unaffordable"}`}>
-                      {ch.affordable ? `-${cost} Gold` : `Requires ${cost} Gold`}
-                    </span>
-                  )}
+                  <span className="choice-badges">
+                    {ch.check_stat && ch.success_chance !== null && (
+                      <span
+                        className={`choice-cost tabular ${chanceClass(ch.success_chance)}`}
+                      >
+                        {ch.check_stat} {ch.success_chance}%
+                      </span>
+                    )}
+                    {cost > 0 && (
+                      <span
+                        className={`choice-cost tabular ${ch.affordable ? "" : "unaffordable"}`}
+                      >
+                        {ch.affordable ? `-${cost} Gold` : `Need ${cost} Gold`}
+                      </span>
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -76,27 +101,60 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
             </h1>
             <p className="event-prose">
               {age === 0
-                ? "Step forward into your first year. Each passing year brings new trials, trades, and turning points."
-                : "No fateful crossroads remain unresolved. Advance another year to see what fortune brings."}
+                ? "Spend up to two annual actions to train or prepare, then step forward into your first year."
+                : "Spend your annual actions below to hone skills, earn coin, or buy gear before advancing."}
             </p>
           </div>
 
           {lastDelta && (
             <div className="delta-strip" aria-label="Last Turn Changes">
+              {lastDelta.check_succeeded === true && (
+                <span className="delta-chip pos">Check Succeeded</span>
+              )}
+              {lastDelta.check_succeeded === false && (
+                <span className="delta-chip neg">Check Failed</span>
+              )}
+              {lastDelta.annual_wage > 0 && (
+                <span className="delta-chip gold tabular">
+                  +{lastDelta.annual_wage} Wage
+                </span>
+              )}
               {lastDelta.health_delta !== 0 && (
-                <span className={`delta-chip tabular ${lastDelta.health_delta > 0 ? "pos" : "neg"}`}>
+                <span
+                  className={`delta-chip tabular ${lastDelta.health_delta > 0 ? "pos" : "neg"}`}
+                >
                   {lastDelta.health_delta > 0 ? "+" : ""}
                   {lastDelta.health_delta} HP
                 </span>
               )}
-              {lastDelta.gold_delta !== 0 && (
-                <span className={`delta-chip tabular ${lastDelta.gold_delta > 0 ? "gold" : "neg"}`}>
+              {lastDelta.mood_delta !== 0 && (
+                <span
+                  className={`delta-chip tabular ${lastDelta.mood_delta > 0 ? "pos" : "neg"}`}
+                >
+                  {lastDelta.mood_delta > 0 ? "+" : ""}
+                  {lastDelta.mood_delta} Mood
+                </span>
+              )}
+              {lastDelta.gold_delta !== 0 && lastDelta.annual_wage === 0 && (
+                <span
+                  className={`delta-chip tabular ${lastDelta.gold_delta > 0 ? "gold" : "neg"}`}
+                >
                   {lastDelta.gold_delta > 0 ? "+" : ""}
                   {lastDelta.gold_delta} Gold
                 </span>
               )}
+              {lastDelta.fame_delta !== 0 && (
+                <span
+                  className={`delta-chip tabular ${lastDelta.fame_delta > 0 ? "gold" : "neg"}`}
+                >
+                  {lastDelta.fame_delta > 0 ? "+" : ""}
+                  {lastDelta.fame_delta} Fame
+                </span>
+              )}
               {lastDelta.new_profession && (
-                <span className="delta-chip gold">Profession: {lastDelta.new_profession}</span>
+                <span className="delta-chip gold">
+                  Profession: {lastDelta.new_profession}
+                </span>
               )}
               {lastDelta.new_traits.map((t) => (
                 <span key={t} className="delta-chip pos">
@@ -122,13 +180,43 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
               {busy ? "Advancing..." : "Age One Year"}
             </button>
           </div>
+
+          <div className="activities-section">
+            <div className="section-header">
+              <h2 className="dossier-section-label" style={{ margin: 0 }}>
+                Annual Activities
+              </h2>
+              <span className="section-count tabular">
+                {actionsRemaining} remaining
+              </span>
+            </div>
+            <div className="activities-grid">
+              {activities.map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  className="activity-card"
+                  disabled={busy || !act.available}
+                  onClick={() => onPerformActivity(act.id)}
+                >
+                  <div className="activity-top">
+                    <span className="activity-title">{act.label}</span>
+                    {act.gold_cost > 0 && (
+                      <span className="activity-cost tabular">-{act.gold_cost}g</span>
+                    )}
+                  </div>
+                  <span className="activity-desc">{act.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
       <div className="stage-footer">
         <span className="shortcut-hint">
           {pendingEvent
-            ? "Press 1-3 to choose an option"
+            ? "Press 1-4 to choose an option"
             : "Press Enter or Space to age one year"}
         </span>
         <span className="shortcut-hint">Autosaved after every turn</span>

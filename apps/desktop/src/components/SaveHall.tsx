@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { SaveSlotSummary } from "../types/game";
+import { CharacterPortrait } from "./CharacterPortrait";
 import {
   BackupIcon,
   CoinIcon,
@@ -7,7 +8,7 @@ import {
   HourglassIcon,
   PlusIcon,
   QuillIcon,
-  SpeciesCrest,
+  SparkIcon,
   TrashIcon,
 } from "./Icons";
 
@@ -44,8 +45,8 @@ export const SaveHall: React.FC<SaveHallProps> = ({
           <p className="hall-eyebrow">Offline Fantasy Life Simulation</p>
           <h1 className="hall-title">Living Legends</h1>
           <p className="hall-subtitle">
-            Shape a mortal life from first steps to final legacy. Every choice is
-            recorded in your local chronicle and preserved with deterministic precision.
+            Craft your character, train attributes, test your fate in 42 crossroads,
+            and carve a chronicle that outlives the realm.
           </p>
         </div>
 
@@ -97,9 +98,13 @@ export const SaveHall: React.FC<SaveHallProps> = ({
               <article key={slot.id} className="slot-card">
                 <div className="slot-card-top">
                   <div className="slot-identity">
-                    <div className="crest-badge">
-                      <SpeciesCrest species={slot.species} size={24} />
-                    </div>
+                    <CharacterPortrait
+                      appearance={slot.appearance}
+                      species={slot.species}
+                      ageYears={slot.age_years}
+                      isAlive={slot.is_alive}
+                      size={48}
+                    />
                     <div style={{ minWidth: 0 }}>
                       <h3 className="slot-name">{slot.character_name}</h3>
                       <p className="slot-sub">
@@ -125,6 +130,10 @@ export const SaveHall: React.FC<SaveHallProps> = ({
                   <span className="metric-inline">
                     <CoinIcon size={14} />
                     {slot.gold} Gold
+                  </span>
+                  <span className="metric-inline">
+                    <SparkIcon size={14} />
+                    {slot.fame} Fame
                   </span>
                 </div>
 
