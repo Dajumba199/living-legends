@@ -12,7 +12,7 @@ pub mod repository;
 
 pub use connection::open_database;
 pub use error::{Result, StorageError};
-pub use repository::{SaveMetadata, SaveRepository, SAVE_VERSION};
+pub use repository::{SaveMetadata, SaveRepository, SaveSlotSummary, SAVE_VERSION};
 
 // Re-export the backup function under a distinct name (the `backup` module
 // already occupies that name in the type namespace).

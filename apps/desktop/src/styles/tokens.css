@@ -1,0 +1,57 @@
+:root {
+  /* Surfaces: Illuminated Obsidian */
+  --bg-canvas: #12100e;
+  --bg-surface: #1b1815;
+  --bg-elevated: #25201b;
+  --bg-inset: #151210;
+  --bg-hover: #2d2720;
+
+  /* Typography */
+  --text-primary: #f2eadc;
+  --text-secondary: #b8ab96;
+  --text-muted: #867a68;
+  --text-on-accent: #17120c;
+
+  /* Accent: Antique Gold */
+  --accent-gold: #d4a853;
+  --accent-gold-hover: #e4be72;
+  --accent-gold-soft: rgba(212, 168, 83, 0.14);
+  --accent-gold-border: rgba(212, 168, 83, 0.42);
+
+  /* Status & Vitality */
+  --vitality-high: #529c70;
+  --vitality-high-soft: rgba(82, 156, 112, 0.16);
+  --vitality-mid: #cc943e;
+  --vitality-mid-soft: rgba(204, 148, 62, 0.16);
+  --vitality-low: #c44d4d;
+  --vitality-low-soft: rgba(196, 77, 77, 0.16);
+
+  /* Borders */
+  --border-subtle: rgba(218, 196, 158, 0.14);
+  --border-strong: rgba(218, 196, 158, 0.32);
+
+  /* Fonts */
+  --font-display: "Cinzel", "Palatino Linotype", Georgia, serif;
+  --font-prose: "Newsreader", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-base: 240ms;
+}

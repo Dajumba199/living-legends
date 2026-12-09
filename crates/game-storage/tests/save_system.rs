@@ -539,3 +539,35 @@ fn backup_handles_apostrophe_in_path_and_busy_timeout_is_set() {
     let brepo = SaveRepository::new(&bconn);
     assert_eq!(brepo.load_save(&meta.id).unwrap(), state);
 }
+
+#[test]
+fn list_save_summaries_returns_character_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let mut s1 = make_state(11);
+    s1.character.name = "Lyra".into();
+    s1.character.species = "Elf".into();
+    s1.character.age_years = 42;
+    s1.character.profession = Some("Merchant".into());
+    s1.character.is_alive = true;
+    repo.create_save("Lyra (Elf)", &s1).unwrap();
+
+    let mut s2 = make_state(22);
+    s2.character.name = "Borin".into();
+    s2.character.species = "Dwarf".into();
+    s2.character.age_years = 95;
+    s2.character.health = 0;
+    s2.character.is_alive = false;
+    repo.create_save("Borin (Dwarf)", &s2).unwrap();
+
+    let summaries = repo.list_save_summaries().unwrap();
+    assert_eq!(summaries.len(), 2);
+    assert_eq!(summaries[0].character_name, "Borin");
+    assert_eq!(summaries[0].species, "Dwarf");
+    assert!(!summaries[0].is_alive);
+    assert_eq!(summaries[1].character_name, "Lyra");
+    assert_eq!(summaries[1].profession.as_deref(), Some("Merchant"));
+    assert!(summaries[1].is_alive);
+}

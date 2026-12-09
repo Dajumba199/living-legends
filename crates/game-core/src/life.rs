@@ -4,10 +4,12 @@
 //! randomness except through `state.rng`. Same seed + same choices = same life,
 //! byte for byte.
 
+use serde::Serialize;
+
 use crate::state::{GameState, LifeEvent};
 
 /// A deterministic outcome applied when a choice is taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Outcome {
     pub gold_delta: i64,
     pub health_delta: i64,
@@ -26,13 +28,13 @@ impl Outcome {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Choice {
     pub label: &'static str,
     pub outcome: Outcome,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct GameEvent {
     pub id: &'static str,
     pub title: &'static str,
@@ -50,7 +52,7 @@ pub struct GameEvent {
 }
 
 /// An event waiting for the player's choice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct PendingEvent {
     pub event: &'static GameEvent,
 }

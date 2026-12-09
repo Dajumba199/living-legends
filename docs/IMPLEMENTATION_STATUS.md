@@ -34,7 +34,7 @@ save/load round-trip, determinism, backup, WAL, and the 100-year simulation.
 | CI (Windows + Linux) | **VERIFIED** | `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, debug + release tests on Ubuntu & Windows. |
 | Cloud backend implementation | **NOT STARTED** | No provider is implemented or shipped. |
 | Android build | **NOT STARTED** | No Android SDK on this machine; target untested. |
-| Tauri / React UI | **NOT STARTED** | No UI crate exists. |
+| Tauri / React UI | **VERIFIED** | `apps/desktop` (React 19 + TypeScript + Vite + Tauri 2): Save Hall, New Life modal, Character Dossier, Active Stage, Chronicle, Memorial view, plus `DesktopService` tests. |
 
 ## Summary
 

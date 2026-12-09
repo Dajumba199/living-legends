@@ -19,15 +19,19 @@ required. Your lives are saved locally and are yours.
 | Local persistence | SQLite via `rusqlite` (bundled C source, WAL mode) |
 | Serialization | `serde` |
 | Cloud save interface | Traits + types only (`game-cloud`) — no backend shipped |
-| UI (future) | React / TypeScript |
-| Desktop shell (future) | Tauri 2 |
+| UI | React 19 / TypeScript / Vite |
+| Desktop shell | Tauri 2 (`apps/desktop/src-tauri`) |
 | Mobile (future) | Android (not yet validated — see docs) |
 
 ## Workspace layout
 
 ```
 living-legends/
-├── Cargo.toml                      # workspace root (4 crates)
+├── Cargo.toml                      # workspace root (5 crates)
+├── apps/
+│   └── desktop/                    # Tauri 2 + React + TypeScript desktop UI
+│       ├── src/                    # React UI (Save Hall, Dossier, Active Stage, Chronicle, Memorial)
+│       └── src-tauri/              # Tauri 2 Rust shell & commands
 ├── crates/
 │   ├── game-core/                  # pure simulation: calendar, character, life, rng, state, world
 │   ├── game-storage/               # SQLite persistence of game_core::GameState
@@ -46,6 +50,7 @@ living-legends/
 - **`game-storage`** — persistence. Opens SQLite at an explicit `Path`, runs migrations, and
   provides `SaveRepository` (create / save / load / list / delete / backup). Uses `rusqlite` with
   the `bundled` feature so the same SQLite C source compiles on Windows and Android.
+- **`apps/desktop`** — Tauri 2 + React + TypeScript desktop application (`living-legends-desktop`).
 - **`game-cli`** — terminal UI. Reads input, prints status/events/summary, and persists via
   `game-storage`.
 - **`game-cloud`** — standalone *interface* for a future optional cloud-save layer
@@ -61,13 +66,14 @@ core never knows cloud or persistence exist.
 ## Quick start
 
 ```bash
-# Play the terminal MVP
+# Run the Tauri 2 desktop app (build frontend first, then launch Rust shell)
+cd apps/desktop && npm install && npm run build && cd ../..
+cargo run -p living-legends-desktop
+
+# Or play the terminal MVP
 cargo run -p game-cli
 
-# Build the whole workspace
-cargo build
-
-# Run all tests (game-core, game-storage, game-cloud, game-cli)
+# Build & test the whole Rust workspace
 cargo test --workspace
 
 # Build release profile (LTO + stripped symbols)
