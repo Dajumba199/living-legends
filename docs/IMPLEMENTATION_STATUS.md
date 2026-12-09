@@ -25,7 +25,7 @@ save/load round-trip, determinism, backup, WAL, and the 100-year simulation.
 | 100-year simulation with autosave | **VERIFIED** | 100 autosaves (year boundaries); final state round-trips exactly. |
 | Save versioning gate | **VERIFIED** | `load_save` rejects `save_version > SAVE_VERSION`. |
 | Checked conversions on read | **VERIFIED** | Out-of-range DB values map to `StorageError::Integrity`, never panic. |
-| Gameplay rules (`life` module) | **VERIFIED** | 16 events, `age_one_year`, `apply_choice`, `can_choose`, `event_by_id`; 10 unit tests (determinism, fatal choices, non-repeatability, affordability, pending-event resume, 120-year termination). |
+| Gameplay rules (`life` module) | **VERIFIED** | 25 events, `age_one_year`, `apply_choice`, `can_choose`, `event_by_id`, per-event cooldowns; 12 unit tests (determinism, fatal choices, non-repeatability, cooldown expiry, childhood coverage, affordability, pending-event resume, 120-year termination). |
 | SplitMix64 RNG (`game-core`) | **TESTED** | 5 unit tests (seed equality, divergence, resume, serde, extreme ranges). |
 | Game calendar (30-day month / 360-day year MVP) | **TESTED** | 4 unit tests (boundary rollover, 100 years, saturating `advance_years`, `is_valid`). |
 | Terminal game (`game-cli`) | **VERIFIED** | Playable via `cargo run -p game-cli`; 8 integration tests (full life, quit+resume, pending event preservation, slot picker, dead-save summary, delete confirmation, EOF handling). |
