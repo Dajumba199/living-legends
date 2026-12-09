@@ -903,6 +903,8 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
         .saturating_add(jitter)
         .clamp(0, 100);
 
+    apply_annual_economy(state);
+
     if state.character.health <= 0 {
         die(state, "illness");
         return None;
@@ -995,6 +997,92 @@ fn is_eligible(e: &GameEvent, state: &GameState) -> bool {
     match e.require_trait {
         Some(t) => state.character.traits.contains(t),
         None => true,
+    }
+}
+
+/// Yearly wage by profession. Anything unlisted earns odd-job money.
+const WAGES: &[(&str, i64)] = &[
+    ("Apprentice", 3),
+    ("Laborer", 6),
+    ("Merchant", 10),
+    ("Soldier", 8),
+    ("Knight", 14),
+];
+
+const ODD_JOB_WAGE: i64 = 2;
+const PENSION: i64 = 2;
+const LIVING_COST: i64 = 4;
+const ELDER_LIVING_COST: i64 = 5;
+const HARDSHIP_HEALTH: i64 = -4;
+const HARDSHIP_LOG_GAP_YEARS: u32 = 5;
+
+fn wage_for(profession: Option<&str>, age: u32) -> i64 {
+    if age < 13 {
+        return 0; // children are fed by the household
+    }
+    if age >= 60 {
+        return PENSION;
+    }
+    match profession {
+        Some(p) => WAGES
+            .iter()
+            .find(|(name, _)| *name == p)
+            .map(|(_, wage)| *wage)
+            .unwrap_or(ODD_JOB_WAGE),
+        None => ODD_JOB_WAGE,
+    }
+}
+
+fn living_cost_for(age: u32) -> i64 {
+    if age < 13 {
+        0
+    } else if age >= 60 {
+        ELDER_LIVING_COST
+    } else {
+        LIVING_COST
+    }
+}
+
+/// Wages in, living costs out, once a year. A purse that cannot pay costs
+/// vitality instead of gold, and the lean year is written into the chronicle
+/// (at most once every few years, so it cannot flood the log).
+pub fn apply_annual_economy(state: &mut GameState) {
+    let age = state.character.age_years;
+    let wage = wage_for(state.character.profession.as_deref(), age);
+    let cost = living_cost_for(age);
+
+    state.character.gold = state.character.gold.saturating_add(wage);
+    if cost == 0 {
+        return;
+    }
+
+    if state.character.gold >= cost {
+        state.character.gold -= cost;
+        return;
+    }
+
+    let short = cost - state.character.gold;
+    state.character.gold = 0;
+    state.character.health = state
+        .character
+        .health
+        .saturating_add(HARDSHIP_HEALTH)
+        .clamp(0, 100);
+
+    let last_logged = state
+        .event_log
+        .iter()
+        .rev()
+        .find(|ev| ev.event_type == "hardship")
+        .map(|ev| ev.year);
+    let log_it = match last_logged {
+        Some(year) => state.calendar.year.saturating_sub(year) >= HARDSHIP_LOG_GAP_YEARS,
+        None => true,
+    };
+    if log_it {
+        let description =
+            format!("Short {short} gold on bread and rent this year. It went hungry and thin.");
+        record_event(state, "hardship", "Hard Times", &description);
     }
 }
 
@@ -1188,6 +1276,49 @@ mod tests {
         let prof_ev = event_by_id("first_profession").unwrap();
         apply_choice(&mut state, &prof_ev, 0);
         assert_eq!(state.character.profession.as_deref(), Some("Merchant"));
+    }
+
+    #[test]
+    fn yearly_wages_and_living_costs_move_gold() {
+        let mut worker = GameState::new("Worker", "Human", 1);
+        worker.character.age_years = 24;
+        worker.character.profession = Some("Merchant".to_string());
+        worker.character.gold = 10;
+        apply_annual_economy(&mut worker);
+        assert_eq!(worker.character.gold, 16, "merchant earns 10, lives on 4");
+
+        let mut child = GameState::new("Kid", "Human", 2);
+        child.character.age_years = 8;
+        child.character.gold = 3;
+        apply_annual_economy(&mut child);
+        assert_eq!(child.character.gold, 3, "children neither earn nor pay");
+
+        let mut elder = GameState::new("Old", "Human", 3);
+        elder.character.age_years = 70;
+        elder.character.gold = 20;
+        apply_annual_economy(&mut elder);
+        assert_eq!(
+            elder.character.gold, 17,
+            "a pension of 2 against costs of 5"
+        );
+    }
+
+    #[test]
+    fn hardship_costs_health_not_gold_and_logs_at_most_once() {
+        let mut poor = GameState::new("Poor", "Human", 4);
+        poor.character.age_years = 20;
+        poor.character.gold = 1;
+        poor.character.health = 80;
+        apply_annual_economy(&mut poor);
+        assert_eq!(poor.character.gold, 0);
+        assert_eq!(poor.character.health, 76);
+        assert_eq!(poor.event_log.len(), 1);
+
+        // Same year: no second entry, and the purse never goes negative.
+        apply_annual_economy(&mut poor);
+        assert_eq!(poor.event_log.len(), 1);
+        assert_eq!(poor.character.gold, 0);
+        assert_eq!(poor.character.health, 72);
     }
 
     #[test]

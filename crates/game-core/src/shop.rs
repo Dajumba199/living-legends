@@ -89,7 +89,7 @@ static ITEMS: &[Item] = &[
     Item {
         id: "short_sword",
         name: "Short Sword",
-        price: 45,
+        price: 40,
         min_age: 14,
         repeatable: false,
         health_delta: 0,
@@ -99,7 +99,7 @@ static ITEMS: &[Item] = &[
     Item {
         id: "horse",
         name: "Horse",
-        price: 85,
+        price: 70,
         min_age: 12,
         repeatable: false,
         health_delta: 0,
@@ -109,7 +109,7 @@ static ITEMS: &[Item] = &[
     Item {
         id: "cart",
         name: "Trade Cart",
-        price: 140,
+        price: 110,
         min_age: 16,
         repeatable: false,
         health_delta: 0,
@@ -119,7 +119,7 @@ static ITEMS: &[Item] = &[
     Item {
         id: "small_house",
         name: "Small House",
-        price: 260,
+        price: 180,
         min_age: 20,
         repeatable: false,
         health_delta: 10,
@@ -217,7 +217,7 @@ mod tests {
         let mut state = rich_state(20, 100);
         let item = buy(&mut state, "horse").unwrap();
         assert_eq!(item.id, "horse");
-        assert_eq!(state.character.gold, 15);
+        assert_eq!(state.character.gold, 30);
         assert!(owned(&state, "horse"));
         assert_eq!(state.character.skills.get("mobility"), Some(&3));
         assert!(state.character.traits.contains("Mounted"));

@@ -126,10 +126,10 @@ const PREVIEW_SHOP: PreviewShopItem[] = [
   { id: "warm_cloak", name: "Warm Cloak", price: 14, minAge: 6, repeatable: false },
   { id: "hand_tools", name: "Hand Tools", price: 18, minAge: 8, repeatable: false },
   { id: "old_book", name: "Old Book", price: 26, minAge: 9, repeatable: false },
-  { id: "short_sword", name: "Short Sword", price: 45, minAge: 14, repeatable: false },
-  { id: "horse", name: "Horse", price: 85, minAge: 12, repeatable: false },
-  { id: "cart", name: "Trade Cart", price: 140, minAge: 16, repeatable: false },
-  { id: "small_house", name: "Small House", price: 260, minAge: 20, repeatable: false },
+  { id: "short_sword", name: "Short Sword", price: 40, minAge: 14, repeatable: false },
+  { id: "horse", name: "Horse", price: 70, minAge: 12, repeatable: false },
+  { id: "cart", name: "Trade Cart", price: 110, minAge: 16, repeatable: false },
+  { id: "small_house", name: "Small House", price: 180, minAge: 20, repeatable: false },
 ];
 
 const PREVIEW_EVENTS: PreviewEvent[] = [
