@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`apps/desktop` (Tauri 2 + React + TypeScript UI)** — full desktop GUI with
+  Save Hall, New Life modal, Character Dossier (vitality, treasury, traits,
+  skills), Active Stage (event crossroads, keyboard shortcuts `1-3` /
+  `Enter`), Chronicle timeline, Memorial epilogue, and `DesktopService`
+  unit tests.
+- **`SaveRepository::list_save_summaries`** — joined character/calendar preview
+  for save slot cards.
+
+### Added (Terminal MVP & Hardening)
+
 - **`game-core::life`** — data-driven event table (16 events across childhood,
   adulthood, and old age), `age_one_year`, `apply_choice`, `event_by_id`,
   `can_choose`, profession updates, non-repeatable milestones, and fatal-choice

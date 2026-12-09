@@ -5,6 +5,7 @@ members = [
     "crates/game-storage",
     "crates/game-cloud",
     "crates/game-cli",
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]

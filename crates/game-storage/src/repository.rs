@@ -24,6 +24,25 @@ pub struct SaveMetadata {
     pub last_played_at: String,
 }
 
+/// A save slot's metadata joined with a character/calendar preview for UI lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveSlotSummary {
+    pub id: Uuid,
+    pub name: String,
+    pub save_version: i64,
+    pub created_at: String,
+    pub updated_at: String,
+    pub last_played_at: String,
+    pub character_name: String,
+    pub species: String,
+    pub age_years: u32,
+    pub health: i64,
+    pub gold: i64,
+    pub is_alive: bool,
+    pub profession: Option<String>,
+    pub year: u32,
+}
+
 pub struct SaveRepository<'a> {
     conn: &'a Connection,
 }
@@ -136,6 +155,74 @@ impl<'a> SaveRepository<'a> {
                 created_at: created,
                 updated_at: updated,
                 last_played_at: last_played,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn list_save_summaries(&self) -> Result<Vec<SaveSlotSummary>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT s.id, s.name, s.save_version, s.created_at, s.updated_at, s.last_played_at,
+                    c.name, c.species, c.age_years, c.health, c.gold, c.is_alive, c.profession,
+                    sim.calendar_year
+             FROM saves s
+             JOIN characters c ON c.save_id = s.id AND c.rowid = (
+                 SELECT MIN(c2.rowid) FROM characters c2 WHERE c2.save_id = s.id
+             )
+             JOIN simulation_state sim ON sim.save_id = s.id
+             ORDER BY s.last_played_at DESC, s.updated_at DESC, s.rowid DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, i64>(8)?,
+                r.get::<_, i64>(9)?,
+                r.get::<_, i64>(10)?,
+                r.get::<_, i64>(11)?,
+                r.get::<_, Option<String>>(12)?,
+                r.get::<_, i64>(13)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (
+                id,
+                name,
+                ver,
+                created,
+                updated,
+                last_played,
+                char_name,
+                species,
+                age_years,
+                health,
+                gold,
+                is_alive,
+                profession,
+                year,
+            ) = row?;
+            out.push(SaveSlotSummary {
+                id: parse_uuid(&id)?,
+                name,
+                save_version: ver,
+                created_at: created,
+                updated_at: updated,
+                last_played_at: last_played,
+                character_name: char_name,
+                species,
+                age_years: to_u32(age_years, "characters.age_years")?,
+                health,
+                gold,
+                is_alive: to_bool(is_alive, "characters.is_alive")?,
+                profession,
+                year: to_u32(year, "simulation_state.calendar_year")?,
             });
         }
         Ok(out)
