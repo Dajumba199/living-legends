@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use uuid::Uuid;
 
-use game_core::{Character, GameCalendar, GameState, InventoryItem, LifeEvent, RngState, World};
+use game_core::{
+    Appearance, Character, GameCalendar, GameState, InventoryItem, LifeEvent, RngState, World,
+};
 
 use crate::error::{Result, StorageError};
 
@@ -41,6 +43,8 @@ pub struct SaveSlotSummary {
     pub is_alive: bool,
     pub profession: Option<String>,
     pub year: u32,
+    pub fame: i64,
+    pub appearance: Appearance,
 }
 
 pub struct SaveRepository<'a> {
@@ -164,7 +168,8 @@ impl<'a> SaveRepository<'a> {
         let mut stmt = self.conn.prepare(
             "SELECT s.id, s.name, s.save_version, s.created_at, s.updated_at, s.last_played_at,
                     c.name, c.species, c.age_years, c.health, c.gold, c.is_alive, c.profession,
-                    sim.calendar_year
+                    sim.calendar_year, c.fame,
+                    c.skin_tone, c.hair_style, c.hair_color, c.eye_style, c.eye_color, c.facial_hair, c.accessory
              FROM saves s
              JOIN characters c ON c.save_id = s.id AND c.rowid = (
                  SELECT MIN(c2.rowid) FROM characters c2 WHERE c2.save_id = s.id
@@ -174,40 +179,53 @@ impl<'a> SaveRepository<'a> {
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, String>(5)?,
-                r.get::<_, String>(6)?,
-                r.get::<_, String>(7)?,
-                r.get::<_, i64>(8)?,
-                r.get::<_, i64>(9)?,
-                r.get::<_, i64>(10)?,
-                r.get::<_, i64>(11)?,
-                r.get::<_, Option<String>>(12)?,
-                r.get::<_, i64>(13)?,
+                (
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                ),
+                (
+                    r.get::<_, String>(6)?,
+                    r.get::<_, String>(7)?,
+                    r.get::<_, i64>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, i64>(10)?,
+                    r.get::<_, i64>(11)?,
+                    r.get::<_, Option<String>>(12)?,
+                    r.get::<_, i64>(13)?,
+                    r.get::<_, i64>(14)?,
+                ),
+                (
+                    r.get::<_, i64>(15)?,
+                    r.get::<_, i64>(16)?,
+                    r.get::<_, i64>(17)?,
+                    r.get::<_, i64>(18)?,
+                    r.get::<_, i64>(19)?,
+                    r.get::<_, i64>(20)?,
+                    r.get::<_, i64>(21)?,
+                ),
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
             let (
-                id,
-                name,
-                ver,
-                created,
-                updated,
-                last_played,
-                char_name,
-                species,
-                age_years,
-                health,
-                gold,
-                is_alive,
-                profession,
-                year,
+                (id, name, ver, created, updated, last_played),
+                (char_name, species, age_years, health, gold, is_alive, profession, year, fame),
+                (skin, h_style, h_col, e_style, e_col, facial, acc),
             ) = row?;
+            let appearance = Appearance {
+                skin_tone: to_u8(skin, "characters.skin_tone")?,
+                hair_style: to_u8(h_style, "characters.hair_style")?,
+                hair_color: to_u8(h_col, "characters.hair_color")?,
+                eye_style: to_u8(e_style, "characters.eye_style")?,
+                eye_color: to_u8(e_col, "characters.eye_color")?,
+                facial_hair: to_u8(facial, "characters.facial_hair")?,
+                accessory: to_u8(acc, "characters.accessory")?,
+            }
+            .clamped();
             out.push(SaveSlotSummary {
                 id: parse_uuid(&id)?,
                 name,
@@ -223,6 +241,8 @@ impl<'a> SaveRepository<'a> {
                 is_alive: to_bool(is_alive, "characters.is_alive")?,
                 profession,
                 year: to_u32(year, "simulation_state.calendar_year")?,
+                fame,
+                appearance,
             });
         }
         Ok(out)
@@ -331,9 +351,12 @@ fn to_u64(v: i64, field: &str) -> Result<u64> {
 fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Result<()> {
     let c = &state.character;
     let cid = c.id.to_string();
+    let app = c.appearance.clamped();
     tx.execute(
-        "INSERT INTO characters (id, save_id, name, species, age_years, health, gold, is_alive, profession)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO characters (
+            id, save_id, name, species, age_years, health, gold, is_alive, profession,
+            mood, fame, skin_tone, hair_style, hair_color, eye_style, eye_color, facial_hair, accessory
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         params![
             cid,
             save_id,
@@ -344,6 +367,15 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
             c.gold,
             c.is_alive as i64,
             c.profession,
+            c.mood,
+            c.fame,
+            app.skin_tone,
+            app.hair_style,
+            app.hair_color,
+            app.eye_style,
+            app.eye_color,
+            app.facial_hair,
+            app.accessory,
         ],
     )?;
     {
@@ -396,8 +428,8 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
         ],
     )?;
     tx.execute(
-        "INSERT INTO simulation_state (save_id, calendar_year, calendar_month, calendar_day, rng_state, rng_steps, pending_event_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO simulation_state (save_id, calendar_year, calendar_month, calendar_day, rng_state, rng_steps, pending_event_id, actions_remaining)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             save_id,
             state.calendar.year,
@@ -406,6 +438,7 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
             state.rng.state() as i64, // bit-preserving cast
             state.rng.steps() as i64,
             state.pending_event_id,
+            state.actions_remaining,
         ],
     )?;
     {
@@ -430,26 +463,54 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
 }
 
 fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
-    let (cid, name, species, age_years, health, gold, is_alive, profession) = conn
+    let (
+        (cid, name, species, age_years, health, gold, is_alive, profession, mood, fame),
+        (skin, h_style, h_col, e_style, e_col, facial, acc),
+    ) = conn
         .query_row(
-            "SELECT id, name, species, age_years, health, gold, is_alive, profession
+            "SELECT id, name, species, age_years, health, gold, is_alive, profession,
+                    mood, fame, skin_tone, hair_style, hair_color, eye_style, eye_color, facial_hair, accessory
              FROM characters WHERE save_id = ?1 ORDER BY rowid ASC LIMIT 1",
             [save_id],
             |r| {
                 Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                    r.get::<_, i64>(5)?,
-                    r.get::<_, i64>(6)?,
-                    r.get::<_, Option<String>>(7)?,
+                    (
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, i64>(6)?,
+                        r.get::<_, Option<String>>(7)?,
+                        r.get::<_, i64>(8)?,
+                        r.get::<_, i64>(9)?,
+                    ),
+                    (
+                        r.get::<_, i64>(10)?,
+                        r.get::<_, i64>(11)?,
+                        r.get::<_, i64>(12)?,
+                        r.get::<_, i64>(13)?,
+                        r.get::<_, i64>(14)?,
+                        r.get::<_, i64>(15)?,
+                        r.get::<_, i64>(16)?,
+                    ),
                 ))
             },
         )
         .optional()?
         .ok_or_else(|| StorageError::Integrity(format!("save {save_id} missing character row")))?;
+
+    let appearance = Appearance {
+        skin_tone: to_u8(skin, "characters.skin_tone")?,
+        hair_style: to_u8(h_style, "characters.hair_style")?,
+        hair_color: to_u8(h_col, "characters.hair_color")?,
+        eye_style: to_u8(e_style, "characters.eye_style")?,
+        eye_color: to_u8(e_col, "characters.eye_color")?,
+        facial_hair: to_u8(facial, "characters.facial_hair")?,
+        accessory: to_u8(acc, "characters.accessory")?,
+    }
+    .clamped();
 
     let mut attributes = BTreeMap::new();
     {
@@ -523,9 +584,9 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
             StorageError::Integrity(format!("save {save_id} missing world_state row"))
         })?;
 
-    let (cy, cm, cd, rng_state, rng_steps, pending_event_id) = conn
+    let (cy, cm, cd, rng_state, rng_steps, pending_event_id, actions_remaining) = conn
         .query_row(
-            "SELECT calendar_year, calendar_month, calendar_day, rng_state, rng_steps, pending_event_id
+            "SELECT calendar_year, calendar_month, calendar_day, rng_state, rng_steps, pending_event_id, actions_remaining
              FROM simulation_state WHERE save_id = ?1",
             [save_id],
             |r| {
@@ -536,6 +597,7 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
                     r.get::<_, i64>(3)?,
                     r.get::<_, i64>(4)?,
                     r.get::<_, Option<String>>(5)?,
+                    r.get::<_, i64>(6)?,
                 ))
             },
         )
@@ -582,12 +644,15 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
             age_years: to_u32(age_years, "characters.age_years")?,
             health,
             gold,
+            mood,
+            fame,
             is_alive: to_bool(is_alive, "characters.is_alive")?,
             profession,
             attributes,
             skills,
             traits,
             inventory,
+            appearance,
         },
         world: World {
             name: world_name,
@@ -602,5 +667,6 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
         rng: RngState::from_parts(rng_state as u64, rng_steps as u64),
         event_log,
         pending_event_id,
+        actions_remaining: to_u8(actions_remaining, "simulation_state.actions_remaining")?,
     })
 }

@@ -87,11 +87,11 @@ Prerequisites: a recent stable Rust toolchain (validated with `rustc 1.100.1` MS
 ## Current status
 
 - **Validated on Windows** (MSVC) and **CI (Windows + Ubuntu)**: `cargo test --workspace` passes —
-  57 tests across `game-core` (19 unit), `game-storage` (4 unit + 24 integration), `game-cloud`
-  (2 unit), and `game-cli` (8 integration). Integration tests cover save/load round-trip,
-  deterministic RNG continuation, multiple save slots, overwrite/delete, foreign-key enforcement,
-  transaction rollback, reopen, backup, WAL mode, 100-year simulation with autosave, and full
-  terminal gameplay loops.
+  65 tests across `game-core` (21 unit), `game-storage` (5 unit + 26 integration), `game-cloud`
+  (2 unit), `game-cli` (8 integration), and `living-legends-desktop` (3 unit). Integration tests
+  cover save/load round-trip, appearance & attribute persistence, deterministic RNG continuation,
+  multiple save slots, overwrite/delete, foreign-key enforcement, transaction rollback, reopen,
+  backup, WAL mode, a 100-year simulation with autosave, and full terminal gameplay loops.
 - **Android:** targeted but **not yet validated** on this machine (no Android SDK/NDK installed).
   See `docs/CROSS_PLATFORM_COMPATIBILITY.md` for the exact validation procedure.
 - **Cloud save:** **deferred.** Only the provider-independent interface exists; no backend, no

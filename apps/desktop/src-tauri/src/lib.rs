@@ -9,7 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use game_core::{age_one_year, apply_choice, can_choose, event_by_id, GameState, PendingEvent};
+use game_core::{
+    age_one_year, apply_choice_detailed, can_choose, check_success_chance, event_by_id,
+    list_activities, perform_activity, profession_annual_wage, use_inventory_item, ActivityView,
+    Appearance, GameState, PendingEvent,
+};
 use game_storage::{backup_database, open_database, SaveRepository, SaveSlotSummary};
 use rusqlite::Connection;
 use serde::Serialize;
@@ -32,6 +36,8 @@ pub struct SaveSlotDto {
     pub is_alive: bool,
     pub profession: Option<String>,
     pub year: u32,
+    pub fame: i64,
+    pub appearance: Appearance,
 }
 
 impl From<SaveSlotSummary> for SaveSlotDto {
@@ -51,6 +57,8 @@ impl From<SaveSlotSummary> for SaveSlotDto {
             is_alive: s.is_alive,
             profession: s.profession,
             year: s.year,
+            fame: s.fame,
+            appearance: s.appearance,
         }
     }
 }
@@ -62,6 +70,8 @@ pub struct ChoiceView {
     pub gold_delta: i64,
     pub health_delta: i64,
     pub affordable: bool,
+    pub check_stat: Option<String>,
+    pub success_chance: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -84,6 +94,10 @@ pub struct TurnDelta {
     pub aged_to: u32,
     pub health_delta: i64,
     pub gold_delta: i64,
+    pub mood_delta: i64,
+    pub fame_delta: i64,
+    pub annual_wage: i64,
+    pub check_succeeded: Option<bool>,
     pub new_traits: Vec<String>,
     pub removed_traits: Vec<String>,
     pub skill_deltas: Vec<SkillDelta>,
@@ -96,6 +110,7 @@ pub struct SessionSnapshot {
     pub save_name: String,
     pub state: GameState,
     pub pending_event: Option<EventView>,
+    pub available_activities: Vec<ActivityView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -129,6 +144,7 @@ impl<'a> DesktopService<'a> {
         name: &str,
         species: &str,
         seed: Option<u64>,
+        appearance: Option<Appearance>,
     ) -> Result<SessionSnapshot, String> {
         let name = name.trim();
         let species = species.trim();
@@ -139,7 +155,12 @@ impl<'a> DesktopService<'a> {
             return Err("Species cannot be empty.".into());
         }
         let chosen_seed = seed.unwrap_or_else(seed_from_time);
-        let state = GameState::new(name, species, chosen_seed);
+        let state = GameState::new_with_appearance(
+            name,
+            species,
+            chosen_seed,
+            appearance.unwrap_or_default(),
+        );
         let save_name = format!("{name} ({species})");
         let repo = SaveRepository::new(self.conn);
         let meta = repo
@@ -175,9 +196,10 @@ impl<'a> DesktopService<'a> {
         }
 
         let before = state.clone();
+        let wage = profession_annual_wage(&state);
         let _pending = age_one_year(&mut state);
         repo.save_state(&id, &state).map_err(|e| e.to_string())?;
-        let delta = compute_delta(&before, &state);
+        let delta = compute_delta(&before, &state, None, wage);
         Ok(TurnResult {
             snapshot: build_snapshot(meta.id, meta.name, state),
             delta: Some(delta),
@@ -208,9 +230,47 @@ impl<'a> DesktopService<'a> {
         }
 
         let before = state.clone();
-        apply_choice(&mut state, &pending, choice_index);
+        let res = apply_choice_detailed(&mut state, &pending, choice_index);
         repo.save_state(&id, &state).map_err(|e| e.to_string())?;
-        let delta = compute_delta(&before, &state);
+        let delta = compute_delta(&before, &state, res.succeeded, 0);
+        Ok(TurnResult {
+            snapshot: build_snapshot(meta.id, meta.name, state),
+            delta: Some(delta),
+        })
+    }
+
+    pub fn perform_activity(&self, save_id: &str, activity_id: &str) -> Result<TurnResult, String> {
+        let id = Uuid::parse_str(save_id).map_err(|e| format!("Invalid save id: {e}"))?;
+        let repo = SaveRepository::new(self.conn);
+        let meta = repo
+            .metadata(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("Save not found: {save_id}"))?;
+        let mut state = repo.load_save(&id).map_err(|e| e.to_string())?;
+
+        let before = state.clone();
+        perform_activity(&mut state, activity_id)?;
+        repo.save_state(&id, &state).map_err(|e| e.to_string())?;
+        let delta = compute_delta(&before, &state, None, 0);
+        Ok(TurnResult {
+            snapshot: build_snapshot(meta.id, meta.name, state),
+            delta: Some(delta),
+        })
+    }
+
+    pub fn use_item(&self, save_id: &str, item_id: &str) -> Result<TurnResult, String> {
+        let id = Uuid::parse_str(save_id).map_err(|e| format!("Invalid save id: {e}"))?;
+        let repo = SaveRepository::new(self.conn);
+        let meta = repo
+            .metadata(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("Save not found: {save_id}"))?;
+        let mut state = repo.load_save(&id).map_err(|e| e.to_string())?;
+
+        let before = state.clone();
+        use_inventory_item(&mut state, item_id)?;
+        repo.save_state(&id, &state).map_err(|e| e.to_string())?;
+        let delta = compute_delta(&before, &state, None, 0);
         Ok(TurnResult {
             snapshot: build_snapshot(meta.id, meta.name, state),
             delta: Some(delta),
@@ -247,11 +307,13 @@ fn build_snapshot(save_id: Uuid, save_name: String, state: GameState) -> Session
         .as_deref()
         .and_then(event_by_id)
         .map(|ev| to_event_view(&ev, &state));
+    let available_activities = list_activities(&state);
     SessionSnapshot {
         save_id: save_id.to_string(),
         save_name,
         state,
         pending_event,
+        available_activities,
     }
 }
 
@@ -267,6 +329,8 @@ fn to_event_view(pending: &PendingEvent, state: &GameState) -> EventView {
             gold_delta: c.outcome.gold_delta,
             health_delta: c.outcome.health_delta,
             affordable: can_choose(state, c),
+            check_stat: c.check.map(|ck| ck.stat.to_string()),
+            success_chance: c.check.map(|ck| check_success_chance(state, ck)),
         })
         .collect();
     EventView {
@@ -277,7 +341,12 @@ fn to_event_view(pending: &PendingEvent, state: &GameState) -> EventView {
     }
 }
 
-fn compute_delta(before: &GameState, after: &GameState) -> TurnDelta {
+fn compute_delta(
+    before: &GameState,
+    after: &GameState,
+    check_succeeded: Option<bool>,
+    annual_wage: i64,
+) -> TurnDelta {
     let new_traits = after
         .character
         .traits
@@ -311,6 +380,10 @@ fn compute_delta(before: &GameState, after: &GameState) -> TurnDelta {
         aged_to: after.character.age_years,
         health_delta: after.character.health - before.character.health,
         gold_delta: after.character.gold - before.character.gold,
+        mood_delta: after.character.mood - before.character.mood,
+        fame_delta: after.character.fame - before.character.fame,
+        annual_wage,
+        check_succeeded,
         new_traits,
         removed_traits,
         skill_deltas,
@@ -359,9 +432,10 @@ fn create_life(
     name: String,
     species: String,
     seed: Option<u64>,
+    appearance: Option<Appearance>,
 ) -> Result<SessionSnapshot, String> {
     let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
-    DesktopService::new(&conn).create_life(&name, &species, seed)
+    DesktopService::new(&conn).create_life(&name, &species, seed, appearance)
 }
 
 #[tauri::command]
@@ -384,6 +458,26 @@ fn choose_option(
 ) -> Result<TurnResult, String> {
     let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
     DesktopService::new(&conn).choose_option(&save_id, choice_index)
+}
+
+#[tauri::command]
+fn perform_activity_cmd(
+    state: State<'_, AppState>,
+    save_id: String,
+    activity_id: String,
+) -> Result<TurnResult, String> {
+    let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
+    DesktopService::new(&conn).perform_activity(&save_id, &activity_id)
+}
+
+#[tauri::command]
+fn use_item_cmd(
+    state: State<'_, AppState>,
+    save_id: String,
+    item_id: String,
+) -> Result<TurnResult, String> {
+    let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
+    DesktopService::new(&conn).use_item(&save_id, &item_id)
 }
 
 #[tauri::command]
@@ -415,6 +509,8 @@ pub fn run() {
             load_life,
             advance_year,
             choose_option,
+            perform_activity_cmd,
+            use_item_cmd,
             delete_life,
             backup_saves,
         ])
@@ -427,14 +523,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_service_full_lifecycle() {
+    fn desktop_service_full_lifecycle_with_appearance_and_activities() {
         let dir = tempfile::tempdir().unwrap();
         let conn = open_database(&dir.path().join("db.sqlite")).unwrap();
         let svc = DesktopService::new(&conn);
 
-        let snap = svc.create_life("Alaric", "Elf", Some(42)).unwrap();
+        let custom_look = Appearance {
+            skin_tone: 3,
+            hair_style: 5,
+            hair_color: 4,
+            eye_style: 2,
+            eye_color: 3,
+            facial_hair: 1,
+            accessory: 2,
+        };
+        let snap = svc
+            .create_life("Alaric", "Elf", Some(42), Some(custom_look))
+            .unwrap();
         assert_eq!(snap.state.character.name, "Alaric");
-        assert_eq!(svc.list_saves().unwrap().len(), 1);
+        assert_eq!(snap.state.character.appearance, custom_look);
+        assert_eq!(svc.list_saves().unwrap()[0].appearance, custom_look);
+
+        // Perform annual activity before aging.
+        let act = svc.perform_activity(&snap.save_id, "work_shift").unwrap();
+        assert_eq!(act.snapshot.state.character.gold, 18);
+        assert_eq!(act.snapshot.state.actions_remaining, 1);
 
         let turn = svc.advance_year(&snap.save_id).unwrap();
         assert_eq!(turn.snapshot.state.character.age_years, 1);
@@ -464,7 +577,7 @@ mod tests {
         let conn = open_database(&dir.path().join("db.sqlite")).unwrap();
         let svc = DesktopService::new(&conn);
 
-        let snap = svc.create_life("Pauper", "Human", Some(7)).unwrap();
+        let snap = svc.create_life("Pauper", "Human", Some(7), None).unwrap();
         let id = Uuid::parse_str(&snap.save_id).unwrap();
         let repo = SaveRepository::new(&conn);
         let mut st = repo.load_save(&id).unwrap();
@@ -473,8 +586,27 @@ mod tests {
         st.pending_event_id = Some("childhood_fever".to_string());
         repo.save_state(&id, &st).unwrap();
 
-        // Choice 2 costs 10 gold.
         let err = svc.choose_option(&snap.save_id, 2).unwrap_err();
         assert!(err.contains("gold"));
+    }
+
+    #[test]
+    fn desktop_service_uses_healing_draught() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = open_database(&dir.path().join("db.sqlite")).unwrap();
+        let svc = DesktopService::new(&conn);
+
+        let snap = svc.create_life("Healer", "Human", Some(8), None).unwrap();
+        let id = Uuid::parse_str(&snap.save_id).unwrap();
+        let repo = SaveRepository::new(&conn);
+        let mut st = repo.load_save(&id).unwrap();
+        st.character.gold = 50;
+        st.character.health = 50;
+        repo.save_state(&id, &st).unwrap();
+
+        svc.perform_activity(&snap.save_id, "buy_draught").unwrap();
+        let healed = svc.use_item(&snap.save_id, "healing_draught").unwrap();
+        assert_eq!(healed.snapshot.state.character.health, 75);
+        assert!(healed.snapshot.state.character.inventory.is_empty());
     }
 }

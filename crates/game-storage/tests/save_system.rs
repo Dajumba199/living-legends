@@ -571,3 +571,32 @@ fn list_save_summaries_returns_character_preview() {
     assert_eq!(summaries[1].profession.as_deref(), Some("Merchant"));
     assert!(summaries[1].is_alive);
 }
+
+#[test]
+fn appearance_mood_fame_and_actions_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let mut state = make_state(44);
+    state.character.mood = 92;
+    state.character.fame = 65;
+    state.character.appearance = game_core::Appearance {
+        skin_tone: 4,
+        hair_style: 6,
+        hair_color: 3,
+        eye_style: 2,
+        eye_color: 5,
+        facial_hair: 3,
+        accessory: 4,
+    };
+    state.actions_remaining = 1;
+
+    let meta = repo.create_save("Look", &state).unwrap();
+    let loaded = repo.load_save(&meta.id).unwrap();
+    assert_eq!(loaded, state);
+
+    let summaries = repo.list_save_summaries().unwrap();
+    assert_eq!(summaries[0].fame, 65);
+    assert_eq!(summaries[0].appearance, state.character.appearance);
+}

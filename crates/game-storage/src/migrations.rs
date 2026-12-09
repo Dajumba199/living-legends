@@ -19,6 +19,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_pending_event_and_index_cleanup",
         include_str!("../migrations/0002_pending_event_and_index_cleanup.sql"),
     ),
+    (
+        "0003_appearance_and_depth",
+        include_str!("../migrations/0003_appearance_and_depth.sql"),
+    ),
 ];
 
 pub fn run(conn: &Connection) -> Result<()> {
@@ -156,5 +160,37 @@ mod tests {
                 "redundant index {dropped} should have been dropped"
             );
         }
+    }
+
+    #[test]
+    fn migration_0003_adds_appearance_and_depth_columns() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+
+        let char_cols: Vec<String> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(characters)").unwrap();
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+            rows.collect::<std::result::Result<_, _>>().unwrap()
+        };
+        for col in [
+            "mood",
+            "fame",
+            "skin_tone",
+            "hair_style",
+            "hair_color",
+            "eye_style",
+            "eye_color",
+            "facial_hair",
+            "accessory",
+        ] {
+            assert!(char_cols.contains(&col.to_string()), "missing {col}");
+        }
+
+        let sim_cols: Vec<String> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(simulation_state)").unwrap();
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+            rows.collect::<std::result::Result<_, _>>().unwrap()
+        };
+        assert!(sim_cols.contains(&"actions_remaining".to_string()));
     }
 }

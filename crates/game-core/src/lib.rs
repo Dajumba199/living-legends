@@ -12,9 +12,11 @@ pub mod state;
 pub mod world;
 
 pub use calendar::GameCalendar;
-pub use character::{Character, InventoryItem};
+pub use character::{Appearance, Character, InventoryItem};
 pub use life::{
-    age_one_year, apply_choice, can_choose, event_by_id, Choice, GameEvent, Outcome, PendingEvent,
+    age_one_year, apply_choice, apply_choice_detailed, can_choose, check_success_chance,
+    event_by_id, list_activities, perform_activity, profession_annual_wage, use_inventory_item,
+    ActivityView, Choice, ChoiceResolution, GameEvent, Outcome, PendingEvent, SkillCheck,
 };
 pub use rng::RngState;
 pub use state::{GameState, LifeEvent};
