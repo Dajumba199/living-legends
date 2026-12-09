@@ -1,0 +1,13 @@
+[package]
+name = "game-storage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+game-core = { path = "../game-core" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

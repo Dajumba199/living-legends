@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/game-core",
+    "crates/game-storage",
+    "crates/game-cloud",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+lto = true
+strip = "symbols"
