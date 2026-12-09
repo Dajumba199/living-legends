@@ -18,25 +18,47 @@ save/load round-trip, determinism, backup, WAL, and the 100-year simulation.
 | --- | --- | --- |
 | SQLite schema (9 domain tables + `schema_migrations`) | **VERIFIED** | Created by `0001_initial` + runner; table-existence and FK/cascade tests pass. |
 | Migration runner | **VERIFIED** | Idempotency and table-creation unit tests pass. |
-| Save/load round-trip (`SaveRepository`) | **VERIFIED** | `create_save` / `load_save` / `save_state` byte-exact round-trip across 14 integration tests. |
+| Save/load round-trip (`SaveRepository`) | **VERIFIED** | Byte-exact round-trip across 19 integration tests. |
 | Deterministic RNG persistence | **VERIFIED** | Full SplitMix64 state persisted; 5000-draw continuation test is identical. |
 | Backup (`VACUUM INTO`) | **VERIFIED** | `backup_roundtrip` opens the backup and loads identical state. |
 | WAL mode + `foreign_keys=ON` + `synchronous=FULL` | **VERIFIED** | `wal_mode_is_enabled`, `foreign_keys_are_enforced_by_default` pass. |
 | 100-year simulation with autosave | **VERIFIED** | 100 autosaves (year boundaries); final state round-trips exactly. |
-| SplitMix64 RNG (`game-core`) | **TESTED** | 4 unit tests (seed equality, divergence, resume, serde). |
+| Save versioning gate | **VERIFIED** | `load_save` rejects `save_version > SAVE_VERSION`. |
+| Checked conversions on read | **VERIFIED** | Out-of-range DB values map to `StorageError::Integrity`, never panic. |
+| Gameplay rules (`life` module) | **VERIFIED** | 16 events, `age_one_year`, `apply_choice`; 5 unit tests (determinism, sequence monotonicity, dead-stays-dead, event-table invariants, 120-year termination). |
+| SplitMix64 RNG (`game-core`) | **TESTED** | 5 unit tests (seed equality, divergence, resume, serde, extreme ranges). |
 | Game calendar (30-day month / 360-day year MVP) | **TESTED** | 2 unit tests (boundary rollover, 100 years). |
-| Character / World / GameState domain model (`game-core`) | **IMPLEMENTED** | Compiles and is exercised by storage tests; no dedicated unit tests of its own. |
+| Terminal game (`game-cli`) | **TESTED** | Playable via `cargo run -p game-cli`; 2 integration tests drive the loop with scripted input (full life to death; quit+resume restores exact age). |
 | `SaveRepository` (list/delete/metadata/save_exists) | **VERIFIED** | Exercised by multi-slot, delete+cascade, and error tests. |
 | `game-cloud` cloud-save trait (no impl) | **IMPLEMENTED** | `CloudSaveProvider` / `AuthProvider` traits and types only; no provider. |
-| Cloud backend implementation | **NOT STARTED** | No provider is implemented or shipped in v0.1. |
+| CI (Windows + Linux) | **IMPLEMENTED** | `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, test. |
+| Cloud backend implementation | **NOT STARTED** | No provider is implemented or shipped. |
 | Android build | **NOT STARTED** | No Android SDK on this machine; target untested. |
 | Tauri / React UI | **NOT STARTED** | No UI crate exists. |
 
 ## Summary
 
 - The **persistence layer** (schema, migrations, save/load, determinism, backup,
-  WAL, long-simulation stability) is complete and verified today.
-- The **game core** simulation model is implemented and unit/integration tested.
-- **Cloud sync** exists only as an interface (traits), with no implementation.
-- **Android** and **UI** are not started and depend on tooling not present in
-  this environment.
+  WAL, long-simulation stability, version gate, checked conversions) is complete
+  and verified.
+- The **game core** now has gameplay rules: a data-driven event table and a
+  deterministic year tick, all randomness through `state.rng`.
+- The **terminal game is playable**: create a life, make choices, age year by
+  year, autosave, resume, and die with a life summary.
+- **Cloud sync** exists only as an interface; **Android** and **UI** are not
+  started and depend on tooling not present in this environment.
+
+## Next
+
+Ideas, not commitments (each lands with its own migration and tests when its
+game design is settled):
+
+- **Tauri 2 + React UI** — replace the terminal with the real shell.
+- **Android build** — install SDK/NDK, add `aarch64-linux-android` target.
+- **Cloud save implementation** — pick a provider (Supabase is the preferred
+  candidate) behind the existing `CloudSaveProvider` trait.
+- **NPCs, families and dynasties** — `characters` already allows multiple
+  characters per save; add relationship tables.
+- **Economy** — market prices, transactions, profession progression.
+- **Richer events** — more events, choice outcomes that draw from `state.rng`
+  (still deterministic), and event `choices`/`effects` tables.
