@@ -149,6 +149,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!session || showNewModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      // Held keys (auto-repeat) must not chain years together: one press, one turn.
+      if (e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
         return;
