@@ -4,6 +4,7 @@ members = [
     "crates/game-core",
     "crates/game-storage",
     "crates/game-cloud",
+    "crates/game-cli",
 ]
 
 [workspace.package]

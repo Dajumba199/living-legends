@@ -113,6 +113,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-cli"
+version = "0.1.0"
+dependencies = [
+ "game-core",
+ "game-storage",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "game-cloud"
 version = "0.1.0"
 dependencies = [

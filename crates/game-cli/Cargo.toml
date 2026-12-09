@@ -1,0 +1,20 @@
+[package]
+name = "game-cli"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "game_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "living-legends"
+path = "src/main.rs"
+
+[dependencies]
+game-core = { path = "../game-core" }
+game-storage = { path = "../game-storage" }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
