@@ -35,7 +35,6 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
       {pendingEvent ? (
         <div key={pendingEvent.id} className="event-card">
           <div>
-            <p className="event-kicker">Crossroads</p>
             <h1 className="event-title">{pendingEvent.title}</h1>
             <p className="event-prose">{pendingEvent.text}</p>
           </div>
@@ -68,9 +67,6 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
       ) : (
         <div className="quiet-stage">
           <div>
-            <p className="event-kicker">
-              {age === 0 ? "A New Beginning" : "The Turning of the Year"}
-            </p>
             <h1 className="event-title">
               {age === 0 ? "Your Story Awaits" : `Year ${calendar.year} Passes`}
             </h1>

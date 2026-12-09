@@ -41,7 +41,6 @@ export const SaveHall: React.FC<SaveHallProps> = ({
     <main className="save-hall">
       <section className="hall-hero">
         <div>
-          <p className="hall-eyebrow">Offline Fantasy Life Simulation</p>
           <h1 className="hall-title">Living Legends</h1>
           <p className="hall-subtitle">
             Shape a mortal life from first steps to final legacy. Every choice is
