@@ -29,6 +29,16 @@ pub fn run(conn: &Connection) -> Result<()> {
         rows.collect::<std::result::Result<_, _>>()?
     };
 
+    // A database that has applied a migration this build does not know is from
+    // a newer release. Refuse to touch it rather than silently half-migrating.
+    for version in &applied {
+        if !MIGRATIONS.iter().any(|(v, _)| v == version) {
+            return Err(StorageError::Migration(format!(
+                "database has applied migration '{version}' that this build does not know"
+            )));
+        }
+    }
+
     for (version, sql) in MIGRATIONS {
         if applied.contains(*version) {
             continue;
@@ -91,5 +101,18 @@ mod tests {
                 "missing table {expected}"
             );
         }
+    }
+
+    #[test]
+    fn unknown_applied_migration_is_an_error() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations (version) VALUES ('9999_unknown')",
+            [],
+        )
+        .unwrap();
+        let err = run(&conn).unwrap_err();
+        assert!(matches!(err, StorageError::Migration(_)));
     }
 }

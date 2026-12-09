@@ -78,15 +78,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Practice until you walk",
-                o(0, 2, &[("mobility", 2)], &[], &[], Some("You walked early.")),
+                o(
+                    0,
+                    2,
+                    &[("mobility", 2)],
+                    &[],
+                    &[],
+                    Some("You walked early."),
+                ),
             ),
             choice(
                 "Crawl everywhere",
-                o(0, 0, &[("mobility", 1)], &["Cautious"], &[], Some("You took your time.")),
+                o(
+                    0,
+                    0,
+                    &[("mobility", 1)],
+                    &["Cautious"],
+                    &[],
+                    Some("You took your time."),
+                ),
             ),
             choice(
                 "Cry until carried",
-                o(0, 0, &[], &["Pampered"], &[], Some("You were carried everywhere.")),
+                o(
+                    0,
+                    0,
+                    &[],
+                    &["Pampered"],
+                    &[],
+                    Some("You were carried everywhere."),
+                ),
             ),
         ],
     },
@@ -100,15 +121,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Study hard",
-                o(0, 0, &[("knowledge", 2)], &[], &[], Some("You studied diligently.")),
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 2)],
+                    &[],
+                    &[],
+                    Some("You studied diligently."),
+                ),
             ),
             choice(
                 "Make friends",
-                o(0, 0, &[("charm", 1)], &["Gregarious"], &[], Some("You made many friends.")),
+                o(
+                    0,
+                    0,
+                    &[("charm", 1)],
+                    &["Gregarious"],
+                    &[],
+                    Some("You made many friends."),
+                ),
             ),
             choice(
                 "Skip lessons",
-                o(0, -2, &[("stealth", 1)], &["Sneaky"], &[], Some("You skipped lessons to explore.")),
+                o(
+                    0,
+                    -2,
+                    &[("stealth", 1)],
+                    &["Sneaky"],
+                    &[],
+                    Some("You skipped lessons to explore."),
+                ),
             ),
         ],
     },
@@ -126,11 +168,25 @@ static EVENTS: &[GameEvent] = &[
             ),
             choice(
                 "Tough it out",
-                o(0, -6, &[], &["Tough"], &[], Some("You gritted through the fever.")),
+                o(
+                    0,
+                    -6,
+                    &[],
+                    &["Tough"],
+                    &[],
+                    Some("You gritted through the fever."),
+                ),
             ),
             choice(
                 "Take a bitter remedy",
-                o(-10, 12, &[], &[], &[], Some("The healer's remedy cost coin but worked.")),
+                o(
+                    -10,
+                    12,
+                    &[],
+                    &[],
+                    &[],
+                    Some("The healer's remedy cost coin but worked."),
+                ),
             ),
         ],
     },
@@ -145,15 +201,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Accept",
-                o(10, 0, &[("craft", 3)], &[], &[], Some("You became an apprentice.")),
+                o(
+                    10,
+                    0,
+                    &[("craft", 3)],
+                    &[],
+                    &[],
+                    Some("You became an apprentice."),
+                ),
             ),
             choice(
                 "Refuse and learn alone",
-                o(0, 0, &[("craft", 1)], &["Independent"], &[], Some("You taught yourself.")),
+                o(
+                    0,
+                    0,
+                    &[("craft", 1)],
+                    &["Independent"],
+                    &[],
+                    Some("You taught yourself."),
+                ),
             ),
             choice(
                 "Demand a wage",
-                o(30, 0, &[("craft", 1)], &["Greedy"], &[], Some("You negotiated a wage.")),
+                o(
+                    30,
+                    0,
+                    &[("craft", 1)],
+                    &["Greedy"],
+                    &[],
+                    Some("You negotiated a wage."),
+                ),
             ),
         ],
     },
@@ -167,15 +244,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Become a merchant",
-                o(50, 0, &[("trading", 2)], &[], &[], Some("You became a merchant.")),
+                o(
+                    50,
+                    0,
+                    &[("trading", 2)],
+                    &[],
+                    &[],
+                    Some("You became a merchant."),
+                ),
             ),
             choice(
                 "Become a laborer",
-                o(40, -2, &[("labor", 2)], &[], &[], Some("You toiled as a laborer.")),
+                o(
+                    40,
+                    -2,
+                    &[("labor", 2)],
+                    &[],
+                    &[],
+                    Some("You toiled as a laborer."),
+                ),
             ),
             choice(
                 "Enlist as a soldier",
-                o(30, -5, &[("combat", 2)], &["Brave"], &[], Some("You enlisted as a soldier.")),
+                o(
+                    30,
+                    -5,
+                    &[("combat", 2)],
+                    &["Brave"],
+                    &[],
+                    Some("You enlisted as a soldier."),
+                ),
             ),
         ],
     },
@@ -189,7 +287,14 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Marry them",
-                o(-30, 0, &[("charm", 1)], &["Married"], &[], Some("You married.")),
+                o(
+                    -30,
+                    0,
+                    &[("charm", 1)],
+                    &["Married"],
+                    &[],
+                    Some("You married."),
+                ),
             ),
             choice(
                 "Decline politely",
@@ -197,7 +302,14 @@ static EVENTS: &[GameEvent] = &[
             ),
             choice(
                 "Court them slowly",
-                o(-10, 0, &[("charm", 2)], &[], &[], Some("You courted at leisure.")),
+                o(
+                    -10,
+                    0,
+                    &[("charm", 2)],
+                    &[],
+                    &[],
+                    Some("You courted at leisure."),
+                ),
             ),
         ],
     },
@@ -211,15 +323,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Set out on a long journey",
-                o(-20, -3, &[("survival", 2)], &["Traveler"], &[], Some("You traveled far.")),
+                o(
+                    -20,
+                    -3,
+                    &[("survival", 2)],
+                    &["Traveler"],
+                    &[],
+                    Some("You traveled far."),
+                ),
             ),
             choice(
                 "Stay close to home",
-                o(10, 2, &[("farming", 1)], &[], &[], Some("You stayed close to home.")),
+                o(
+                    10,
+                    2,
+                    &[("farming", 1)],
+                    &[],
+                    &[],
+                    Some("You stayed close to home."),
+                ),
             ),
             choice(
                 "Take a short trip",
-                o(-5, 0, &[("survival", 1)], &[], &[], Some("You took a short trip.")),
+                o(
+                    -5,
+                    0,
+                    &[("survival", 1)],
+                    &[],
+                    &[],
+                    Some("You took a short trip."),
+                ),
             ),
         ],
     },
@@ -233,11 +366,25 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Fight for your home",
-                o(100, -20, &[("combat", 5)], &["Veteran", "Brave"], &[], Some("You fought in the war.")),
+                o(
+                    100,
+                    -20,
+                    &[("combat", 5)],
+                    &["Veteran", "Brave"],
+                    &[],
+                    Some("You fought in the war."),
+                ),
             ),
             choice(
                 "Flee to another land",
-                o(-20, 0, &[("stealth", 2)], &["Coward"], &[], Some("You fled the war.")),
+                o(
+                    -20,
+                    0,
+                    &[("stealth", 2)],
+                    &["Coward"],
+                    &[],
+                    Some("You fled the war."),
+                ),
             ),
             choice(
                 "Pay to avoid service",
@@ -255,15 +402,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Invest your savings",
-                o(-50, 0, &[("trading", 3)], &[], &[], Some("You invested in a caravan.")),
+                o(
+                    -50,
+                    0,
+                    &[("trading", 3)],
+                    &[],
+                    &[],
+                    Some("You invested in a caravan."),
+                ),
             ),
             choice(
                 "Pass on it",
-                o(0, 0, &[], &["Prudent"], &[], Some("You kept your savings safe.")),
+                o(
+                    0,
+                    0,
+                    &[],
+                    &["Prudent"],
+                    &[],
+                    Some("You kept your savings safe."),
+                ),
             ),
             choice(
                 "Find a partner",
-                o(-25, 0, &[("trading", 2), ("charm", 1)], &[], &[], Some("You found a business partner.")),
+                o(
+                    -25,
+                    0,
+                    &[("trading", 2), ("charm", 1)],
+                    &[],
+                    &[],
+                    Some("You found a business partner."),
+                ),
             ),
         ],
     },
@@ -281,11 +449,25 @@ static EVENTS: &[GameEvent] = &[
             ),
             choice(
                 "Share it with the needy",
-                o(50, 0, &[], &["Generous"], &[], Some("You shared your fortune.")),
+                o(
+                    50,
+                    0,
+                    &[],
+                    &["Generous"],
+                    &[],
+                    Some("You shared your fortune."),
+                ),
             ),
             choice(
                 "Invest it",
-                o(-20, 0, &[("trading", 2)], &[], &[], Some("You invested the windfall.")),
+                o(
+                    -20,
+                    0,
+                    &[("trading", 2)],
+                    &[],
+                    &[],
+                    Some("You invested the windfall."),
+                ),
             ),
         ],
     },
@@ -299,15 +481,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Train rigorously",
-                o(0, -5, &[("combat", 4)], &["Knight"], &[], Some("You trained as a knight.")),
+                o(
+                    0,
+                    -5,
+                    &[("combat", 4)],
+                    &["Knight"],
+                    &[],
+                    Some("You trained as a knight."),
+                ),
             ),
             choice(
                 "Enter the tournament",
-                o(80, -10, &[("combat", 2)], &[], &[], Some("You rode in a tournament.")),
+                o(
+                    80,
+                    -10,
+                    &[("combat", 2)],
+                    &[],
+                    &[],
+                    Some("You rode in a tournament."),
+                ),
             ),
             choice(
                 "Decline the offer",
-                o(0, 0, &[], &[], &[], Some("You declined the knight's offer.")),
+                o(
+                    0,
+                    0,
+                    &[],
+                    &[],
+                    &[],
+                    Some("You declined the knight's offer."),
+                ),
             ),
         ],
     },
@@ -326,11 +529,25 @@ static EVENTS: &[GameEvent] = &[
             ),
             choice(
                 "Mentor the young",
-                o(0, 0, &[("knowledge", 1)], &["Wise"], &[], Some("You mentored the young.")),
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 1)],
+                    &["Wise"],
+                    &[],
+                    Some("You mentored the young."),
+                ),
             ),
             choice(
                 "Tend a garden",
-                o(-5, 4, &[("farming", 1)], &[], &[], Some("You tended a garden.")),
+                o(
+                    -5,
+                    4,
+                    &[("farming", 1)],
+                    &[],
+                    &[],
+                    Some("You tended a garden."),
+                ),
             ),
         ],
     },
@@ -344,11 +561,25 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Write a memoir",
-                o(0, 0, &[("knowledge", 2)], &["Author"], &[], Some("You wrote your memoir.")),
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 2)],
+                    &["Author"],
+                    &[],
+                    Some("You wrote your memoir."),
+                ),
             ),
             choice(
                 "Teach the children",
-                o(0, 0, &[("charm", 1)], &["Wise"], &[], Some("You taught the children.")),
+                o(
+                    0,
+                    0,
+                    &[("charm", 1)],
+                    &["Wise"],
+                    &[],
+                    Some("You taught the children."),
+                ),
             ),
             choice(
                 "Keep to yourself",
@@ -370,11 +601,25 @@ static EVENTS: &[GameEvent] = &[
             ),
             choice(
                 "Stubbornly push on",
-                o(0, -8, &[], &["Tough"], &[], Some("You pushed through the illness.")),
+                o(
+                    0,
+                    -8,
+                    &[],
+                    &["Tough"],
+                    &[],
+                    Some("You pushed through the illness."),
+                ),
             ),
             choice(
                 "Pay a healer",
-                o(-30, 12, &[], &[], &[], Some("The healer eased your ailment.")),
+                o(
+                    -30,
+                    12,
+                    &[],
+                    &[],
+                    &[],
+                    Some("The healer eased your ailment."),
+                ),
             ),
         ],
     },
@@ -388,7 +633,14 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Donate to the temple",
-                o(-50, 0, &[], &["Generous"], &[], Some("You gave to the temple.")),
+                o(
+                    -50,
+                    0,
+                    &[],
+                    &["Generous"],
+                    &[],
+                    Some("You gave to the temple."),
+                ),
             ),
             choice(
                 "Hoard your wealth",
@@ -396,7 +648,14 @@ static EVENTS: &[GameEvent] = &[
             ),
             choice(
                 "Provide for kin",
-                o(-30, 0, &[], &["Family"], &[], Some("You provided for your kin.")),
+                o(
+                    -30,
+                    0,
+                    &[],
+                    &["Family"],
+                    &[],
+                    Some("You provided for your kin."),
+                ),
             ),
         ],
     },
@@ -410,15 +669,36 @@ static EVENTS: &[GameEvent] = &[
         choices: &[
             choice(
                 "Feel proud",
-                o(0, 3, &[], &["Content"], &[], Some("You looked back with pride.")),
+                o(
+                    0,
+                    3,
+                    &[],
+                    &["Content"],
+                    &[],
+                    Some("You looked back with pride."),
+                ),
             ),
             choice(
                 "Dwell on regrets",
-                o(0, -3, &[], &["Regretful"], &[], Some("You dwelled on regrets.")),
+                o(
+                    0,
+                    -3,
+                    &[],
+                    &["Regretful"],
+                    &[],
+                    Some("You dwelled on regrets."),
+                ),
             ),
             choice(
                 "Make peace",
-                o(0, 5, &[], &["At Peace"], &[], Some("You made peace with it all.")),
+                o(
+                    0,
+                    5,
+                    &[],
+                    &["At Peace"],
+                    &[],
+                    Some("You made peace with it all."),
+                ),
             ),
         ],
     },
@@ -564,7 +844,9 @@ mod tests {
         // state; align it so the determinism assertion covers the sim
         // byte-for-byte.
         b.character.id = a.character.id;
-        let choices = [0usize, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1];
+        let choices = [
+            0usize, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1,
+        ];
         play(&mut a, &choices);
         play(&mut b, &choices);
         assert_eq!(a, b);
@@ -605,7 +887,11 @@ mod tests {
 
     #[test]
     fn every_event_has_two_choices_and_nonempty_age_range() {
-        assert!(EVENTS.len() >= 15, "need at least 15 events, have {}", EVENTS.len());
+        assert!(
+            EVENTS.len() >= 15,
+            "need at least 15 events, have {}",
+            EVENTS.len()
+        );
         for e in EVENTS {
             assert!(
                 e.choices.len() >= 2,

@@ -362,3 +362,55 @@ fn gaining_a_trait_twice_does_not_break_saving() {
         1
     );
 }
+
+#[test]
+fn load_save_rejects_future_save_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let state = make_state(1);
+    let meta = repo.create_save("Future", &state).unwrap();
+    conn.execute(
+        "UPDATE saves SET save_version = ?1 WHERE id = ?2",
+        rusqlite::params![SAVE_VERSION + 1, meta.id.to_string()],
+    )
+    .unwrap();
+
+    let err = repo.load_save(&meta.id).unwrap_err();
+    assert!(matches!(err, StorageError::SaveVersionTooNew { .. }));
+}
+
+#[test]
+fn corrupted_out_of_range_values_are_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let state = make_state(1);
+    let meta = repo.create_save("Corrupt", &state).unwrap();
+    conn.execute(
+        "UPDATE simulation_state SET calendar_month = -1 WHERE save_id = ?1",
+        [meta.id.to_string()],
+    )
+    .unwrap();
+
+    let err = repo.load_save(&meta.id).unwrap_err();
+    assert!(matches!(err, StorageError::Integrity(_)));
+}
+
+#[test]
+fn bad_uuid_in_database_is_error_not_panic() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+    conn.execute(
+        "INSERT INTO saves (id, name, save_version, created_at, updated_at, last_played_at)
+         VALUES ('not-a-uuid', 'bad', 1, datetime('now'), datetime('now'), datetime('now'))",
+        [],
+    )
+    .unwrap();
+
+    let err = repo.list_saves().unwrap_err();
+    assert!(matches!(err, StorageError::Integrity(_)));
+}

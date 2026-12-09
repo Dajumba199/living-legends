@@ -26,7 +26,10 @@ pub fn data_dir() -> PathBuf {
     }
     #[cfg(not(windows))]
     if let Some(home) = std::env::var_os("HOME") {
-        return PathBuf::from(home).join(".local").join("share").join("living-legends");
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("living-legends");
     }
     PathBuf::from("saves")
 }
@@ -275,7 +278,11 @@ fn print_summary(state: &GameState, output: &mut impl Write) -> io::Result<()> {
     writeln!(output, "Traits: {}", traits)?;
     writeln!(output, "\nLife story:")?;
     for ev in &state.event_log {
-        writeln!(output, "  [Year {}] {} — {}", ev.year, ev.title, ev.description)?;
+        writeln!(
+            output,
+            "  [Year {}] {} — {}",
+            ev.year, ev.title, ev.description
+        )?;
     }
     Ok(())
 }
@@ -307,5 +314,5 @@ fn read_required(
 }
 
 fn io_error<E: std::fmt::Display>(e: E) -> io::Error {
-    io::Error::new(io::ErrorKind::Other, e.to_string())
+    io::Error::other(e.to_string())
 }

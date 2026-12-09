@@ -16,7 +16,7 @@ fn play(seed: u64, input: &str) -> Vec<u8> {
 }
 
 fn last_age(s: &str) -> Option<u32> {
-    s.lines().filter_map(parse_age).last()
+    s.lines().filter_map(parse_age).next_back()
 }
 
 fn first_age(s: &str) -> Option<u32> {
@@ -45,7 +45,9 @@ fn scripted_life_reaches_death() {
 #[test]
 fn quit_and_resume_restores_age() {
     let dir = tempfile::tempdir().unwrap();
-    let conn = Box::leak(Box::new(open_database(&dir.path().join("db.sqlite")).unwrap()));
+    let conn = Box::leak(Box::new(
+        open_database(&dir.path().join("db.sqlite")).unwrap(),
+    ));
     let repo = SaveRepository::new(conn);
 
     // Play some years, then quit. "1" doubles as both "advance" and "choice".
