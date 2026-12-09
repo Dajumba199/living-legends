@@ -403,7 +403,7 @@ static EVENTS: &[GameEvent] = &[
                 "Fight for your home",
                 o(
                     100,
-                    -20,
+                    -14,
                     &[("combat", 5)],
                     &["Veteran", "Brave"],
                     &[],
@@ -536,7 +536,7 @@ static EVENTS: &[GameEvent] = &[
                 "Enter the tournament",
                 o(
                     80,
-                    -10,
+                    -8,
                     &[("combat", 2)],
                     &[],
                     &[],
@@ -885,7 +885,8 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
     state.character.age_years = state.character.age_years.saturating_add(1);
     let age = state.character.age_years;
 
-    // Natural health drift: slow decline, faster in old age.
+    // Natural health drift: slow decline, faster in old age, offset by the
+    // body's own recovery while the character is still young enough to heal.
     let drift = if age < 20 {
         0
     } else if age < 50 {
@@ -895,11 +896,13 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
     } else {
         -3
     };
+    let recovery = recovery_for(age);
     let jitter = state.rng.range_i64(-2, 2);
     state.character.health = state
         .character
         .health
         .saturating_add(drift)
+        .saturating_add(recovery)
         .saturating_add(jitter)
         .clamp(0, 100);
 
@@ -1030,6 +1033,20 @@ fn wage_for(profession: Option<&str>, age: u32) -> i64 {
             .map(|(_, wage)| *wage)
             .unwrap_or(ODD_JOB_WAGE),
         None => ODD_JOB_WAGE,
+    }
+}
+
+/// How much vitality the body knits back each year. Young wounds close; old
+/// ones only accumulate, which is what makes a hard life a short one.
+fn recovery_for(age: u32) -> i64 {
+    if age < 30 {
+        4
+    } else if age < 50 {
+        2
+    } else if age < 60 {
+        1
+    } else {
+        0
     }
 }
 
@@ -1203,7 +1220,7 @@ mod tests {
         let war = event_by_id("war_call").expect("war_call event exists");
         state.pending_event_id = Some("war_call".to_string());
 
-        // Choice 0 ("Fight for your home") deals -20 HP.
+        // Choice 0 ("Fight for your home") deals -14 HP.
         apply_choice(&mut state, &war, 0);
         assert!(!state.character.is_alive);
         assert_eq!(state.character.health, 0);
@@ -1319,6 +1336,40 @@ mod tests {
         assert_eq!(poor.event_log.len(), 1);
         assert_eq!(poor.character.gold, 0);
         assert_eq!(poor.character.health, 72);
+    }
+
+    #[test]
+    fn young_wounds_close_over_a_few_years() {
+        let mut state = GameState::new("Fighter", "Human", 9);
+        state.character.age_years = 22;
+        state.character.health = 40;
+        state.character.gold = 100; // fed and housed, so only the wound matters
+        for _ in 0..3 {
+            // Drop any pending event so the tick only ages and heals.
+            state.pending_event_id = None;
+            age_one_year(&mut state);
+        }
+        assert!(
+            state.character.health > 40,
+            "a young fighter should recover, ended at {}",
+            state.character.health
+        );
+    }
+
+    #[test]
+    fn old_bodies_do_not_recover() {
+        let mut state = GameState::new("Elder", "Human", 10);
+        state.character.age_years = 64;
+        state.character.health = 60;
+        for _ in 0..2 {
+            state.pending_event_id = None;
+            age_one_year(&mut state);
+        }
+        assert!(
+            state.character.health < 60,
+            "after sixty the years only take, ended at {}",
+            state.character.health
+        );
     }
 
     #[test]
