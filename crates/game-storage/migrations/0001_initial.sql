@@ -13,8 +13,9 @@ CREATE TABLE saves (
 
 -- Player/NPC character identity and scalar state.
 -- MVP writes one player character per save; the table allows more later.
+-- Keyed by (save_id, id): the same character may live in several save slots.
 CREATE TABLE characters (
-    id          TEXT PRIMARY KEY,               -- UUID v4
+    id          TEXT NOT NULL,                  -- UUID v4
     save_id     TEXT NOT NULL REFERENCES saves(id) ON DELETE CASCADE,
     name        TEXT NOT NULL,
     species     TEXT NOT NULL,
@@ -22,44 +23,52 @@ CREATE TABLE characters (
     health      INTEGER NOT NULL DEFAULT 100,
     gold        INTEGER NOT NULL DEFAULT 0,
     is_alive    INTEGER NOT NULL DEFAULT 1,     -- SQLite BOOLEAN
-    profession  TEXT
+    profession  TEXT,
+    PRIMARY KEY (save_id, id)
 );
-CREATE INDEX idx_characters_save ON characters(save_id);
 
 CREATE TABLE character_attributes (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     key          TEXT NOT NULL,
     value        INTEGER NOT NULL,
-    UNIQUE (character_id, key)
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE,
+    UNIQUE (save_id, character_id, key)
 );
-CREATE INDEX idx_attributes_character ON character_attributes(character_id);
+CREATE INDEX idx_attributes_character ON character_attributes(save_id, character_id);
 
 CREATE TABLE character_skills (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     key          TEXT NOT NULL,
     value        INTEGER NOT NULL,
-    UNIQUE (character_id, key)
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE,
+    UNIQUE (save_id, character_id, key)
 );
-CREATE INDEX idx_skills_character ON character_skills(character_id);
+CREATE INDEX idx_skills_character ON character_skills(save_id, character_id);
 
 CREATE TABLE character_traits (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     trait        TEXT NOT NULL,
-    UNIQUE (character_id, trait)
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE,
+    UNIQUE (save_id, character_id, trait)
 );
-CREATE INDEX idx_traits_character ON character_traits(character_id);
+CREATE INDEX idx_traits_character ON character_traits(save_id, character_id);
 
 CREATE TABLE character_inventory (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    save_id      TEXT NOT NULL,
+    character_id TEXT NOT NULL,
     item_id      TEXT NOT NULL,
     name         TEXT NOT NULL,
-    quantity     INTEGER NOT NULL DEFAULT 1
+    quantity     INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY (save_id, character_id) REFERENCES characters(save_id, id) ON DELETE CASCADE
 );
-CREATE INDEX idx_inventory_character ON character_inventory(character_id);
+CREATE INDEX idx_inventory_character ON character_inventory(save_id, character_id);
 
 -- World identity + generation parameters (one row per save for MVP).
 CREATE TABLE world_state (

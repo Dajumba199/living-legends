@@ -17,8 +17,8 @@ fn make_state(seed: u64) -> GameState {
         .insert("intelligence".to_string(), 15);
     s.character.skills.insert("farming".to_string(), 20);
     s.character.skills.insert("blacksmithing".to_string(), 3);
-    s.character.traits.push("Brave".to_string());
-    s.character.traits.push("Patient".to_string());
+    s.character.traits.insert("Brave".to_string());
+    s.character.traits.insert("Patient".to_string());
     s.character.inventory.push(InventoryItem {
         item_id: "seed_wheat".into(),
         name: "Wheat Seed".into(),
@@ -139,7 +139,7 @@ fn update_save_replaces_state() {
     // Mutate substantially, then overwrite.
     state.character.gold = 999_999;
     state.character.health = 10;
-    state.character.traits.push("Cursed".into());
+    state.character.traits.insert("Cursed".into());
     state.character.inventory.push(InventoryItem {
         item_id: "relic".into(),
         name: "Ancient Relic".into(),
@@ -321,4 +321,44 @@ fn hundred_year_simulation_with_autosave() {
     assert_eq!(loaded.calendar.month, 1);
     assert_eq!(loaded.calendar.day, 1);
     eprintln!("100-year simulation (100 autosaves): {elapsed:?}");
+}
+
+#[test]
+fn same_state_can_be_saved_to_two_slots() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let state = make_state(31);
+    let a = repo.create_save("Slot A", &state).unwrap();
+    let b = repo.create_save("Slot B", &state).unwrap();
+
+    assert_eq!(repo.load_save(&a.id).unwrap(), state);
+    assert_eq!(repo.load_save(&b.id).unwrap(), state);
+    // Deleting one slot must leave the other intact.
+    assert!(repo.delete_save(&a.id).unwrap());
+    assert_eq!(repo.load_save(&b.id).unwrap(), state);
+}
+
+#[test]
+fn gaining_a_trait_twice_does_not_break_saving() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let mut state = make_state(8);
+    state.character.traits.insert("Brave".to_string()); // already has "Brave"
+    let meta = repo.create_save("Dup trait", &state).unwrap();
+
+    let loaded = repo.load_save(&meta.id).unwrap();
+    assert_eq!(loaded, state);
+    assert_eq!(
+        loaded
+            .character
+            .traits
+            .iter()
+            .filter(|t| *t == "Brave")
+            .count(),
+        1
+    );
 }
