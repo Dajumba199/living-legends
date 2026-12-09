@@ -1,17 +1,19 @@
 import React from "react";
 import type { Character } from "../types/game";
+import { itemName, professionLabel, speciesLabel, t } from "../i18n";
 import { CoinIcon, HeartIcon, ShieldIcon, SparkIcon, SpeciesCrest } from "./Icons";
 
 interface CharacterDossierProps {
   character: Character;
   year: number;
+  onOpenMarket: () => void;
 }
 
 function lifeStage(age: number): string {
-  if (age < 13) return "Childhood";
-  if (age < 21) return "Youth";
-  if (age < 60) return "Adulthood";
-  return "Elder";
+  if (age < 13) return t("stageChildhood");
+  if (age < 21) return t("stageYouth");
+  if (age < 60) return t("stageAdulthood");
+  return t("stageElder");
 }
 
 function vitalityColor(hp: number): string {
@@ -20,7 +22,11 @@ function vitalityColor(hp: number): string {
   return "var(--vitality-low)";
 }
 
-export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, year }) => {
+export const CharacterDossier: React.FC<CharacterDossierProps> = ({
+  character,
+  year,
+  onOpenMarket,
+}) => {
   const skills = Object.entries(character.skills).sort(([a], [b]) => a.localeCompare(b));
   const hpPercent = Math.max(0, Math.min(100, character.health));
 
@@ -33,17 +39,21 @@ export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, y
         <div>
           <h2 className="dossier-name">{character.name}</h2>
           <p className="dossier-sub tabular">
-            {character.species} · Age {character.age_years} ({lifeStage(character.age_years)})
+            {t("dossierSub", {
+              species: speciesLabel(character.species),
+              age: character.age_years,
+              stage: lifeStage(character.age_years),
+            })}
           </p>
         </div>
       </div>
 
       <div className="dossier-tags">
-        <span className="tag tag-gold tabular">Year {year}</span>
+        <span className="tag tag-gold tabular">{t("year", { year })}</span>
         {character.profession && (
           <span className="tag">
             <ShieldIcon size={12} />
-            {character.profession}
+            {professionLabel(character.profession)}
           </span>
         )}
       </div>
@@ -51,9 +61,9 @@ export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, y
       <div className="stat-block">
         <div>
           <div className="vitality-row tabular">
-            <span className="metric-inline" style={{ color: "var(--text-secondary)" }}>
+            <span className="metric-inline" style={{ color: "var(--ink-mid)" }}>
               <HeartIcon size={14} />
-              Vitality
+              {t("vitality")}
             </span>
             <strong>{character.health} / 100</strong>
           </div>
@@ -71,16 +81,34 @@ export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, y
         <div className="gold-row">
           <span className="gold-label">
             <CoinIcon size={15} />
-            Treasury
+            {t("treasury")}
           </span>
-          <span className="gold-value tabular">{character.gold} Gold</span>
+          <span className="gold-value tabular">{t("gold", { gold: character.gold })}</span>
         </div>
+
+        <button type="button" className="btn btn-secondary market-open" onClick={onOpenMarket}>
+          {t("goToMarket")}
+        </button>
       </div>
 
+      {character.inventory.length > 0 && (
+        <div>
+          <h3 className="dossier-section-label">{t("inventory")}</h3>
+          <div className="dossier-tags">
+            {character.inventory.map((row) => (
+              <span key={row.item_id} className="tag tabular">
+                {itemName(row.item_id)}
+                {row.quantity > 1 ? ` ×${row.quantity}` : ""}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div>
-        <h3 className="dossier-section-label">Traits</h3>
+        <h3 className="dossier-section-label">{t("traits")}</h3>
         {character.traits.length === 0 ? (
-          <p className="empty-note">No defining traits yet.</p>
+          <p className="empty-note">{t("noTraits")}</p>
         ) : (
           <div className="dossier-tags">
             {character.traits.map((trait) => (
@@ -94,9 +122,9 @@ export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, y
       </div>
 
       <div>
-        <h3 className="dossier-section-label">Skills</h3>
+        <h3 className="dossier-section-label">{t("skills")}</h3>
         {skills.length === 0 ? (
-          <p className="empty-note">No trained skills yet.</p>
+          <p className="empty-note">{t("noSkills")}</p>
         ) : (
           <div className="skill-list">
             {skills.map(([skill, value]) => {

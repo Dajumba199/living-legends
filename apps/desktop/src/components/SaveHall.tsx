@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { SaveSlotSummary } from "../types/game";
+import { professionLabel, speciesLabel, t } from "../i18n";
 import {
   BackupIcon,
   CoinIcon,
@@ -41,12 +42,8 @@ export const SaveHall: React.FC<SaveHallProps> = ({
     <main className="save-hall">
       <section className="hall-hero">
         <div>
-          <p className="hall-eyebrow">Offline Fantasy Life Simulation</p>
           <h1 className="hall-title">Living Legends</h1>
-          <p className="hall-subtitle">
-            Shape a mortal life from first steps to final legacy. Every choice is
-            recorded in your local chronicle and preserved with deterministic precision.
-          </p>
+          <p className="hall-subtitle">{t("hallSubtitle")}</p>
         </div>
 
         <div className="hall-actions">
@@ -57,7 +54,7 @@ export const SaveHall: React.FC<SaveHallProps> = ({
             disabled={busy}
           >
             <PlusIcon size={17} />
-            Begin a New Life
+            {t("newLife")}
           </button>
 
           {saves.length > 0 && (
@@ -68,28 +65,28 @@ export const SaveHall: React.FC<SaveHallProps> = ({
               disabled={busy}
             >
               <BackupIcon size={16} />
-              Backup Database
+              {t("backup")}
             </button>
           )}
         </div>
 
         <div className="hall-footnote">
-          <span>Local SQLite Storage (WAL)</span>
-          <span>Deterministic SplitMix64 Engine</span>
+          <span>{t("footnoteStorage")}</span>
+          <span>{t("footnoteEngine")}</span>
         </div>
       </section>
 
-      <section className="hall-slots-panel" aria-label="Saved Chronicles">
+      <section className="hall-slots-panel" aria-label={t("chronicleSlots")}>
         <div className="section-header">
-          <h2 className="section-title">Chronicle Slots</h2>
-          <span className="section-count tabular">{saves.length} saved</span>
+          <h2 className="section-title">{t("chronicleSlots")}</h2>
+          <span className="section-count tabular">{t("savedCount", { count: saves.length })}</span>
         </div>
 
         {saves.length === 0 ? (
           <div className="slots-empty">
             <QuillIcon size={28} />
-            <h3>No Chronicles Recorded</h3>
-            <p>Begin a new life to start your first legend.</p>
+            <h3>{t("noChronicles")}</h3>
+            <p>{t("noChroniclesHint")}</p>
           </div>
         ) : (
           <div className="slots-list">
@@ -103,38 +100,40 @@ export const SaveHall: React.FC<SaveHallProps> = ({
                     <div style={{ minWidth: 0 }}>
                       <h3 className="slot-name">{slot.character_name}</h3>
                       <p className="slot-sub">
-                        {slot.species}
-                        {slot.profession ? ` · ${slot.profession}` : ""}
+                        {speciesLabel(slot.species)}
+                        {slot.profession ? ` · ${professionLabel(slot.profession)}` : ""}
                       </p>
                     </div>
                   </div>
                   <span className={`status-pill ${slot.is_alive ? "alive" : "deceased"}`}>
-                    {slot.is_alive ? "Living" : "Completed"}
+                    {slot.is_alive ? t("living") : t("completed")}
                   </span>
                 </div>
 
                 <div className="slot-metrics tabular">
                   <span className="metric-inline">
                     <HourglassIcon size={14} />
-                    Age {slot.age_years}
+                    {t("age", { age: slot.age_years })}
                   </span>
                   <span className="metric-inline">
                     <HeartIcon size={14} />
-                    {slot.health} HP
+                    {t("hp", { hp: slot.health })}
                   </span>
                   <span className="metric-inline">
                     <CoinIcon size={14} />
-                    {slot.gold} Gold
+                    {t("gold", { gold: slot.gold })}
                   </span>
                 </div>
 
                 <div className="slot-footer">
-                  <span className="slot-timestamp">Last played {slot.last_played_at}</span>
+                  <span className="slot-timestamp">
+                    {t("lastPlayed", { when: slot.last_played_at })}
+                  </span>
                   <div className="slot-buttons">
                     <button
                       type="button"
                       className="btn btn-ghost btn-icon"
-                      aria-label={`Delete ${slot.character_name}`}
+                      aria-label={t("deleteSave", { name: slot.character_name })}
                       onClick={() => setConfirmTarget(slot)}
                       disabled={busy}
                     >
@@ -146,7 +145,7 @@ export const SaveHall: React.FC<SaveHallProps> = ({
                       onClick={() => onLoadSave(slot.id)}
                       disabled={busy}
                     >
-                      {slot.is_alive ? "Continue" : "Read Chronicle"}
+                      {slot.is_alive ? t("continueLife") : t("readChronicle")}
                     </button>
                   </div>
                 </div>
@@ -165,11 +164,10 @@ export const SaveHall: React.FC<SaveHallProps> = ({
         >
           <div className="modal-card">
             <h2 id="delete-modal-title" className="modal-title">
-              Erase Chronicle?
+              {t("eraseTitle")}
             </h2>
-            <p className="empty-note" style={{ color: "var(--text-secondary)" }}>
-              This will permanently delete <strong>{confirmTarget.name}</strong> and its
-              entire life history from local storage.
+            <p className="empty-note" style={{ color: "var(--ink-mid)" }}>
+              {t("eraseBody", { name: confirmTarget.name })}
             </p>
             <div className="modal-actions">
               <button
@@ -177,14 +175,14 @@ export const SaveHall: React.FC<SaveHallProps> = ({
                 className="btn btn-ghost"
                 onClick={() => setConfirmTarget(null)}
               >
-                Cancel
+                {t("cancel")}
               </button>
               <button
                 type="button"
                 className="btn btn-danger"
                 onClick={handleConfirmDelete}
               >
-                Delete Permanently
+                {t("deleteForever")}
               </button>
             </div>
           </div>

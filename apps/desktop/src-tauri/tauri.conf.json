@@ -15,8 +15,10 @@
         "title": "Living Legends",
         "width": 1280,
         "height": 820,
-        "minWidth": 900,
-        "minHeight": 640
+        "minWidth": 360,
+        "minHeight": 560,
+        "theme": "Dark",
+        "backgroundColor": "#17110C"
       }
     ],
     "security": {

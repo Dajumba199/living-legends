@@ -2,20 +2,24 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   advanceYear,
   backupSaves,
+  buyItem,
   chooseOption,
   createLife,
   deleteLife,
   listSaves,
   loadLife,
+  shopCatalog,
 } from "./api/gameApi";
 import { ActiveStage } from "./components/ActiveStage";
 import { CharacterDossier } from "./components/CharacterDossier";
 import { ChroniclePanel } from "./components/ChroniclePanel";
 import { ArrowLeftIcon, CheckIcon } from "./components/Icons";
 import { MemorialView } from "./components/MemorialView";
+import { MarketModal } from "./components/MarketModal";
 import { NewLifeModal } from "./components/NewLifeModal";
 import { SaveHall } from "./components/SaveHall";
-import type { SaveSlotSummary, SessionSnapshot, TurnDelta } from "./types/game";
+import { getLang, itemName, setLang, t, type Lang } from "./i18n";
+import type { SaveSlotSummary, SessionSnapshot, ShopItem, TurnDelta } from "./types/game";
 
 interface ToastState {
   message: string;
@@ -29,6 +33,14 @@ export const App: React.FC = () => {
   const [showNewModal, setShowNewModal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [lang, setLangState] = useState<Lang>(getLang());
+  const [marketItems, setMarketItems] = useState<ShopItem[]>([]);
+  const [showMarket, setShowMarket] = useState(false);
+
+  const changeLanguage = useCallback((next: Lang) => {
+    setLang(next);
+    setLangState(next);
+  }, []);
 
   const notify = useCallback((message: string, isError = false) => {
     setToast({ message, isError });
@@ -119,7 +131,7 @@ export const App: React.FC = () => {
     try {
       await deleteLife(saveId);
       await refreshSaves();
-      notify("Chronicle deleted.");
+      notify(t("chronicleDeleted"));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -131,7 +143,7 @@ export const App: React.FC = () => {
     setBusy(true);
     try {
       const path = await backupSaves();
-      notify(`Backup written to ${path}`);
+      notify(t("backupWritten", { path }));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -145,10 +157,50 @@ export const App: React.FC = () => {
     await refreshSaves();
   };
 
+  const openMarket = useCallback(async () => {
+    if (!session) return;
+    try {
+      const catalog = await shopCatalog(session.save_id);
+      setMarketItems(catalog);
+      setShowMarket(true);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), true);
+    }
+  }, [session, notify]);
+
+  const handleBuy = useCallback(
+    async (itemId: string) => {
+      if (!session || busy) return;
+      setBusy(true);
+      try {
+        const res = await buyItem(session.save_id, itemId);
+        setSession(res.snapshot);
+        setLastDelta(res.delta);
+        setMarketItems(await shopCatalog(res.snapshot.save_id));
+        notify(t("purchaseDone", { name: itemName(itemId) }));
+      } catch (err) {
+        const key = err instanceof Error ? err.message : String(err);
+        const messages: Record<string, string> = {
+          not_enough_gold: t("errNotEnoughGold"),
+          too_young: t("errTooYoung"),
+          already_owned: t("errAlreadyOwned"),
+          character_dead: t("errDead"),
+          unknown_item: t("errUnknownItem"),
+        };
+        notify(messages[key] ?? t("errGeneric"), true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [session, busy, notify],
+  );
+
   // Global keyboard shortcuts during active play.
   useEffect(() => {
     if (!session || showNewModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      // Held keys (auto-repeat) must not chain years together: one press, one turn.
+      if (e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
         return;
@@ -191,17 +243,36 @@ export const App: React.FC = () => {
               onClick={() => void handleReturnToHall()}
             >
               <ArrowLeftIcon size={15} />
-              Save Hall
+              {t("saveHall")}
             </button>
           )}
           <span className="topbar-brand">Living Legends</span>
         </div>
 
         <div className="topbar-meta">
+          <div className="lang-switch" role="group" aria-label={t("language")}>
+            <button
+              type="button"
+              className={lang === "en" ? "on" : ""}
+              aria-pressed={lang === "en"}
+              onClick={() => changeLanguage("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={lang === "id" ? "on" : ""}
+              aria-pressed={lang === "id"}
+              onClick={() => changeLanguage("id")}
+            >
+              ID
+            </button>
+          </div>
+
           {session && (
             <span className="save-badge tabular">
               <CheckIcon size={13} />
-              Seed {session.state.world.seed}
+              {t("seed", { seed: session.state.world.seed })}
             </span>
           )}
         </div>
@@ -227,6 +298,7 @@ export const App: React.FC = () => {
           <CharacterDossier
             character={session.state.character}
             year={session.state.calendar.year}
+            onOpenMarket={() => void openMarket()}
           />
           <ActiveStage
             age={session.state.character.age_years}
@@ -246,6 +318,17 @@ export const App: React.FC = () => {
           busy={busy}
           onClose={() => setShowNewModal(false)}
           onCreate={handleCreateLife}
+        />
+      )}
+
+      {showMarket && session && (
+        <MarketModal
+          items={marketItems}
+          gold={session.state.character.gold}
+          age={session.state.character.age_years}
+          busy={busy}
+          onBuy={(itemId) => void handleBuy(itemId)}
+          onClose={() => setShowMarket(false)}
         />
       )}
 

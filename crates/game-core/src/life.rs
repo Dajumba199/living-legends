@@ -829,7 +829,7 @@ static EVENTS: &[GameEvent] = &[
                 "Fight for your home",
                 o(
                     100,
-                    -20,
+                    -14,
                     &[("combat", 5)],
                     &["Veteran", "Brave"],
                     &[],
@@ -962,7 +962,7 @@ static EVENTS: &[GameEvent] = &[
                 "Enter the tournament",
                 o(
                     80,
-                    -10,
+                    -8,
                     &[("combat", 2)],
                     &[],
                     &[],
@@ -978,6 +978,90 @@ static EVENTS: &[GameEvent] = &[
                     &[],
                     &[],
                     Some("You declined the knight's offer."),
+                ),
+            ),
+        ],
+    },
+    // ---- Adulthood: reachable only with something bought ----
+    GameEvent {
+        id: "mounted_courier",
+        title: "The Northern Road",
+        text: "A rider is wanted to carry letters north. Only someone with a horse can take it.",
+        min_age: 16,
+        max_age: 55,
+        require_trait: Some("Mounted"),
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Ride the long route",
+                o(
+                    25,
+                    -3,
+                    &[("mobility", 2)],
+                    &[],
+                    &[],
+                    Some("You carried letters for a season and came back with coin."),
+                ),
+            ),
+            choice(
+                "Race the other riders",
+                o(
+                    10,
+                    -6,
+                    &[("combat", 1)],
+                    &["Bold"],
+                    &[],
+                    Some("You lost the race and won a reputation."),
+                ),
+            ),
+            choice(
+                "Rest at the inn instead",
+                o(
+                    -5,
+                    6,
+                    &[],
+                    &[],
+                    &[],
+                    Some("You paid for a warm bed and slept."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "bandit_road",
+        title: "Bandits on the Road",
+        text: "Three men step out of the hedgerow and ask for your purse.",
+        min_age: 18,
+        max_age: 60,
+        require_trait: Some("Armed"),
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Draw your blade",
+                o(
+                    20,
+                    -8,
+                    &[("combat", 2)],
+                    &["Veteran"],
+                    &[],
+                    Some("You drove them off and kept their takings."),
+                ),
+            ),
+            choice(
+                "Pay the toll",
+                o(-15, 0, &[], &[], &[], Some("You paid and kept your skin.")),
+            ),
+            choice(
+                "Run for it",
+                o(
+                    0,
+                    -4,
+                    &[("mobility", 1)],
+                    &[],
+                    &[],
+                    Some("You outran them, barely."),
                 ),
             ),
         ],
@@ -1227,7 +1311,8 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
     state.character.age_years = state.character.age_years.saturating_add(1);
     let age = state.character.age_years;
 
-    // Natural health drift: slow decline, faster in old age.
+    // Natural health drift: slow decline, faster in old age, offset by the
+    // body's own recovery while the character is still young enough to heal.
     let drift = if age < 20 {
         0
     } else if age < 50 {
@@ -1237,13 +1322,17 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
     } else {
         -3
     };
+    let recovery = recovery_for(age);
     let jitter = state.rng.range_i64(-2, 2);
     state.character.health = state
         .character
         .health
         .saturating_add(drift)
+        .saturating_add(recovery)
         .saturating_add(jitter)
         .clamp(0, 100);
+
+    apply_annual_economy(state);
 
     if state.character.health <= 0 {
         die(state, "illness");
@@ -1281,7 +1370,7 @@ pub fn apply_choice(state: &mut GameState, event: &PendingEvent, choice: usize) 
     let ch = &event.event.choices[choice];
     apply_outcome(state, &ch.outcome);
     let description = ch.outcome.log.unwrap_or(ch.label);
-    push_event(state, event.event.id, event.event.title, description);
+    record_event(state, event.event.id, event.event.title, description);
     if state.character.health <= 0 {
         die(state, "fatal injuries");
     }
@@ -1363,15 +1452,115 @@ fn cooldown_years(event_id: &str) -> u32 {
         .unwrap_or(0)
 }
 
+/// How much vitality the body knits back each year. Young wounds close; old
+/// ones only accumulate, which is what makes a hard life a short one.
+fn recovery_for(age: u32) -> i64 {
+    if age < 30 {
+        4
+    } else if age < 50 {
+        2
+    } else if age < 60 {
+        1
+    } else {
+        0
+    }
+}
+
+/// Yearly wage by profession. Anything unlisted earns odd-job money.
+const WAGES: &[(&str, i64)] = &[
+    ("Apprentice", 3),
+    ("Laborer", 6),
+    ("Merchant", 10),
+    ("Soldier", 8),
+    ("Knight", 14),
+];
+
+const ODD_JOB_WAGE: i64 = 2;
+const PENSION: i64 = 2;
+const LIVING_COST: i64 = 4;
+const ELDER_LIVING_COST: i64 = 5;
+const HARDSHIP_HEALTH: i64 = -4;
+const HARDSHIP_LOG_GAP_YEARS: u32 = 5;
+
+fn wage_for(profession: Option<&str>, age: u32) -> i64 {
+    if age < 13 {
+        return 0; // children are fed by the household
+    }
+    if age >= 60 {
+        return PENSION;
+    }
+    match profession {
+        Some(p) => WAGES
+            .iter()
+            .find(|(name, _)| *name == p)
+            .map(|(_, wage)| *wage)
+            .unwrap_or(ODD_JOB_WAGE),
+        None => ODD_JOB_WAGE,
+    }
+}
+
+fn living_cost_for(age: u32) -> i64 {
+    if age < 13 {
+        0
+    } else if age >= 60 {
+        ELDER_LIVING_COST
+    } else {
+        LIVING_COST
+    }
+}
+
+/// Wages in, living costs out, once a year. A purse that cannot pay costs
+/// vitality instead of gold, and the lean year is written into the chronicle
+/// (at most once every few years, so it cannot flood the log).
+pub fn apply_annual_economy(state: &mut GameState) {
+    let age = state.character.age_years;
+    let wage = wage_for(state.character.profession.as_deref(), age);
+    let cost = living_cost_for(age);
+
+    state.character.gold = state.character.gold.saturating_add(wage);
+    if cost == 0 {
+        return;
+    }
+
+    if state.character.gold >= cost {
+        state.character.gold -= cost;
+        return;
+    }
+
+    let short = cost - state.character.gold;
+    state.character.gold = 0;
+    state.character.health = state
+        .character
+        .health
+        .saturating_add(HARDSHIP_HEALTH)
+        .clamp(0, 100);
+
+    let last_logged = state
+        .event_log
+        .iter()
+        .rev()
+        .find(|ev| ev.event_type == "hardship")
+        .map(|ev| ev.year);
+    let log_it = match last_logged {
+        Some(year) => state.calendar.year.saturating_sub(year) >= HARDSHIP_LOG_GAP_YEARS,
+        None => true,
+    };
+    if log_it {
+        let description =
+            format!("Short {short} gold on bread and rent this year. It went hungry and thin.");
+        record_event(state, "hardship", "Hard Times", &description);
+    }
+}
+
 fn die(state: &mut GameState, cause: &str) {
     state.character.is_alive = false;
     state.character.health = 0;
     state.pending_event_id = None;
     let description = format!("Died of {cause} at age {}.", state.character.age_years);
-    push_event(state, "death", "Death", &description);
+    record_event(state, "death", "Death", &description);
 }
 
-fn push_event(state: &mut GameState, event_type: &str, title: &str, description: &str) {
+pub fn record_event(state: &mut GameState, event_type: &str, title: &str, description: &str) {
     let sequence = state.event_log.last().map(|e| e.sequence + 1).unwrap_or(1);
     state.event_log.push(LifeEvent {
         sequence,
@@ -1480,7 +1669,7 @@ mod tests {
         let war = event_by_id("war_call").expect("war_call event exists");
         state.pending_event_id = Some("war_call".to_string());
 
-        // Choice 0 ("Fight for your home") deals -20 HP.
+        // Choice 0 ("Fight for your home") deals -14 HP.
         apply_choice(&mut state, &war, 0);
         assert!(!state.character.is_alive);
         assert_eq!(state.character.health, 0);
@@ -1553,6 +1742,96 @@ mod tests {
         let prof_ev = event_by_id("first_profession").unwrap();
         apply_choice(&mut state, &prof_ev, 0);
         assert_eq!(state.character.profession.as_deref(), Some("Merchant"));
+    }
+
+    #[test]
+    fn yearly_wages_and_living_costs_move_gold() {
+        let mut worker = GameState::new("Worker", "Human", 1);
+        worker.character.age_years = 24;
+        worker.character.profession = Some("Merchant".to_string());
+        worker.character.gold = 10;
+        apply_annual_economy(&mut worker);
+        assert_eq!(worker.character.gold, 16, "merchant earns 10, lives on 4");
+
+        let mut child = GameState::new("Kid", "Human", 2);
+        child.character.age_years = 8;
+        child.character.gold = 3;
+        apply_annual_economy(&mut child);
+        assert_eq!(child.character.gold, 3, "children neither earn nor pay");
+
+        let mut elder = GameState::new("Old", "Human", 3);
+        elder.character.age_years = 70;
+        elder.character.gold = 20;
+        apply_annual_economy(&mut elder);
+        assert_eq!(
+            elder.character.gold, 17,
+            "a pension of 2 against costs of 5"
+        );
+    }
+
+    #[test]
+    fn hardship_costs_health_not_gold_and_logs_at_most_once() {
+        let mut poor = GameState::new("Poor", "Human", 4);
+        poor.character.age_years = 20;
+        poor.character.gold = 1;
+        poor.character.health = 80;
+        apply_annual_economy(&mut poor);
+        assert_eq!(poor.character.gold, 0);
+        assert_eq!(poor.character.health, 76);
+        assert_eq!(poor.event_log.len(), 1);
+
+        apply_annual_economy(&mut poor);
+        assert_eq!(poor.event_log.len(), 1);
+        assert_eq!(poor.character.gold, 0);
+        assert_eq!(poor.character.health, 72);
+    }
+
+    #[test]
+    fn young_wounds_close_over_a_few_years() {
+        let mut state = GameState::new("Fighter", "Human", 9);
+        state.character.age_years = 22;
+        state.character.health = 40;
+        state.character.gold = 100; // fed and housed, so only the wound matters
+        for _ in 0..3 {
+            state.pending_event_id = None;
+            age_one_year(&mut state);
+        }
+        assert!(
+            state.character.health > 40,
+            "a young fighter should recover, ended at {}",
+            state.character.health
+        );
+    }
+
+    #[test]
+    fn old_bodies_do_not_recover() {
+        let mut state = GameState::new("Elder", "Human", 10);
+        state.character.age_years = 64;
+        state.character.health = 60;
+        for _ in 0..2 {
+            state.pending_event_id = None;
+            age_one_year(&mut state);
+        }
+        assert!(
+            state.character.health < 60,
+            "after sixty the years only take, ended at {}",
+            state.character.health
+        );
+    }
+
+    #[test]
+    fn mounted_events_require_the_trait() {
+        let mut state = GameState::new("Rider", "Human", 5);
+        state.character.age_years = 20;
+        let courier = event_by_id("mounted_courier").unwrap();
+        assert!(!is_eligible(courier.event, &state));
+        state.character.traits.insert("Mounted".to_string());
+        assert!(is_eligible(courier.event, &state));
+
+        let bandits = event_by_id("bandit_road").unwrap();
+        assert!(!is_eligible(bandits.event, &state));
+        state.character.traits.insert("Armed".to_string());
+        assert!(is_eligible(bandits.event, &state));
     }
 
     #[test]
