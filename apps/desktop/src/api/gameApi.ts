@@ -4,6 +4,7 @@ import type {
   GameState,
   SaveSlotSummary,
   SessionSnapshot,
+  ShopItem,
   TurnDelta,
   TurnResult,
 } from "../types/game";
@@ -58,6 +59,20 @@ export async function chooseOption(
   return previewStore.chooseOption(saveId, choiceIndex);
 }
 
+export async function shopCatalog(saveId: string): Promise<ShopItem[]> {
+  if (isTauri()) {
+    return invoke<ShopItem[]>("shop_catalog", { saveId });
+  }
+  return previewStore.shopCatalog(saveId);
+}
+
+export async function buyItem(saveId: string, itemId: string): Promise<TurnResult> {
+  if (isTauri()) {
+    return invoke<TurnResult>("buy_item", { saveId, itemId });
+  }
+  return previewStore.buyItem(saveId, itemId);
+}
+
 export async function deleteLife(saveId: string): Promise<boolean> {
   if (isTauri()) {
     return invoke<boolean>("delete_life", { saveId });
@@ -96,6 +111,26 @@ interface PreviewEvent {
   repeatable: boolean;
   choices: Array<{ label: string; outcome: PreviewOutcome }>;
 }
+
+interface PreviewShopItem {
+  id: string;
+  name: string;
+  price: number;
+  minAge: number;
+  repeatable: boolean;
+}
+
+/** Mirrors `game-core::shop` so the browser preview can price goods. */
+const PREVIEW_SHOP: PreviewShopItem[] = [
+  { id: "herb_bundle", name: "Herb Bundle", price: 8, minAge: 6, repeatable: true },
+  { id: "warm_cloak", name: "Warm Cloak", price: 14, minAge: 6, repeatable: false },
+  { id: "hand_tools", name: "Hand Tools", price: 18, minAge: 8, repeatable: false },
+  { id: "old_book", name: "Old Book", price: 26, minAge: 9, repeatable: false },
+  { id: "short_sword", name: "Short Sword", price: 45, minAge: 14, repeatable: false },
+  { id: "horse", name: "Horse", price: 85, minAge: 12, repeatable: false },
+  { id: "cart", name: "Trade Cart", price: 140, minAge: 16, repeatable: false },
+  { id: "small_house", name: "Small House", price: 260, minAge: 20, repeatable: false },
+];
 
 const PREVIEW_EVENTS: PreviewEvent[] = [
   {
@@ -606,6 +641,66 @@ const previewStore = {
       removed_traits: [],
       skill_deltas: ch.outcome.skillDeltas.map(([skill, d]) => ({ skill, delta: d })),
       new_profession: s.character.profession !== prevProf ? s.character.profession : null,
+    };
+    return { snapshot: makeSnapshot(entry), delta };
+  },
+  shopCatalog(saveId: string): ShopItem[] {
+    const map = loadPreviewMap();
+    const entry = map[saveId];
+    if (!entry) throw new Error(`Save not found: ${saveId}`);
+    const c = entry.state.character;
+    return PREVIEW_SHOP.map((item) => ({
+      id: item.id,
+      price: item.price,
+      min_age: item.minAge,
+      repeatable: item.repeatable,
+      owned: (c.inventory.find((row) => row.item_id === item.id)?.quantity ?? 0) > 0,
+      affordable: c.gold >= item.price,
+    }));
+  },
+  buyItem(saveId: string, itemId: string): TurnResult {
+    const map = loadPreviewMap();
+    const entry = map[saveId];
+    if (!entry) throw new Error(`Save not found: ${saveId}`);
+    const s = entry.state;
+    const item = PREVIEW_SHOP.find((row) => row.id === itemId);
+    if (!item) throw new Error("Unknown item");
+    const owned = s.character.inventory.find((row) => row.item_id === item.id);
+    if (s.character.age_years < item.minAge) throw new Error("too_young");
+    if (!item.repeatable && owned) throw new Error("already_owned");
+    if (s.character.gold < item.price) throw new Error("not_enough_gold");
+
+    const prevHp = s.character.health;
+    const prevGold = s.character.gold;
+    s.character.gold -= item.price;
+    if (owned) {
+      owned.quantity += 1;
+    } else {
+      s.character.inventory.push({ item_id: item.id, name: item.name, quantity: 1 });
+    }
+
+    const seq = s.event_log.length > 0 ? s.event_log[s.event_log.length - 1].sequence + 1 : 1;
+    s.event_log.push({
+      sequence: seq,
+      event_type: "purchase",
+      title: item.name,
+      description: `Bought a ${item.name} for ${item.price} gold.`,
+      year: s.calendar.year,
+      month: s.calendar.month,
+      day: s.calendar.day,
+    });
+
+    syncMeta(entry);
+    savePreviewMap(map);
+    const delta: TurnDelta = {
+      aged_from: s.character.age_years,
+      aged_to: s.character.age_years,
+      health_delta: s.character.health - prevHp,
+      gold_delta: s.character.gold - prevGold,
+      new_traits: [],
+      removed_traits: [],
+      skill_deltas: [],
+      new_profession: null,
     };
     return { snapshot: makeSnapshot(entry), delta };
   },

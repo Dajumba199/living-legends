@@ -1,11 +1,12 @@
 import React from "react";
 import type { Character } from "../types/game";
-import { professionLabel, speciesLabel, t } from "../i18n";
+import { itemName, professionLabel, speciesLabel, t } from "../i18n";
 import { CoinIcon, HeartIcon, ShieldIcon, SparkIcon, SpeciesCrest } from "./Icons";
 
 interface CharacterDossierProps {
   character: Character;
   year: number;
+  onOpenMarket: () => void;
 }
 
 function lifeStage(age: number): string {
@@ -21,7 +22,11 @@ function vitalityColor(hp: number): string {
   return "var(--vitality-low)";
 }
 
-export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, year }) => {
+export const CharacterDossier: React.FC<CharacterDossierProps> = ({
+  character,
+  year,
+  onOpenMarket,
+}) => {
   const skills = Object.entries(character.skills).sort(([a], [b]) => a.localeCompare(b));
   const hpPercent = Math.max(0, Math.min(100, character.health));
 
@@ -80,7 +85,25 @@ export const CharacterDossier: React.FC<CharacterDossierProps> = ({ character, y
           </span>
           <span className="gold-value tabular">{t("gold", { gold: character.gold })}</span>
         </div>
+
+        <button type="button" className="btn btn-secondary market-open" onClick={onOpenMarket}>
+          {t("goToMarket")}
+        </button>
       </div>
+
+      {character.inventory.length > 0 && (
+        <div>
+          <h3 className="dossier-section-label">{t("inventory")}</h3>
+          <div className="dossier-tags">
+            {character.inventory.map((row) => (
+              <span key={row.item_id} className="tag tabular">
+                {itemName(row.item_id)}
+                {row.quantity > 1 ? ` ×${row.quantity}` : ""}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div>
         <h3 className="dossier-section-label">{t("traits")}</h3>

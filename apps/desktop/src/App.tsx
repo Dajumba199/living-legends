@@ -2,21 +2,24 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   advanceYear,
   backupSaves,
+  buyItem,
   chooseOption,
   createLife,
   deleteLife,
   listSaves,
   loadLife,
+  shopCatalog,
 } from "./api/gameApi";
 import { ActiveStage } from "./components/ActiveStage";
 import { CharacterDossier } from "./components/CharacterDossier";
 import { ChroniclePanel } from "./components/ChroniclePanel";
 import { ArrowLeftIcon, CheckIcon } from "./components/Icons";
 import { MemorialView } from "./components/MemorialView";
+import { MarketModal } from "./components/MarketModal";
 import { NewLifeModal } from "./components/NewLifeModal";
 import { SaveHall } from "./components/SaveHall";
-import { getLang, setLang, t, type Lang } from "./i18n";
-import type { SaveSlotSummary, SessionSnapshot, TurnDelta } from "./types/game";
+import { getLang, itemName, setLang, t, type Lang } from "./i18n";
+import type { SaveSlotSummary, SessionSnapshot, ShopItem, TurnDelta } from "./types/game";
 
 interface ToastState {
   message: string;
@@ -31,6 +34,8 @@ export const App: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [lang, setLangState] = useState<Lang>(getLang());
+  const [marketItems, setMarketItems] = useState<ShopItem[]>([]);
+  const [showMarket, setShowMarket] = useState(false);
 
   const changeLanguage = useCallback((next: Lang) => {
     setLang(next);
@@ -152,6 +157,44 @@ export const App: React.FC = () => {
     await refreshSaves();
   };
 
+  const openMarket = useCallback(async () => {
+    if (!session) return;
+    try {
+      const catalog = await shopCatalog(session.save_id);
+      setMarketItems(catalog);
+      setShowMarket(true);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), true);
+    }
+  }, [session, notify]);
+
+  const handleBuy = useCallback(
+    async (itemId: string) => {
+      if (!session || busy) return;
+      setBusy(true);
+      try {
+        const res = await buyItem(session.save_id, itemId);
+        setSession(res.snapshot);
+        setLastDelta(res.delta);
+        setMarketItems(await shopCatalog(res.snapshot.save_id));
+        notify(t("purchaseDone", { name: itemName(itemId) }));
+      } catch (err) {
+        const key = err instanceof Error ? err.message : String(err);
+        const messages: Record<string, string> = {
+          not_enough_gold: t("errNotEnoughGold"),
+          too_young: t("errTooYoung"),
+          already_owned: t("errAlreadyOwned"),
+          character_dead: t("errDead"),
+          unknown_item: t("errUnknownItem"),
+        };
+        notify(messages[key] ?? t("errGeneric"), true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [session, busy, notify],
+  );
+
   // Global keyboard shortcuts during active play.
   useEffect(() => {
     if (!session || showNewModal) return;
@@ -255,6 +298,7 @@ export const App: React.FC = () => {
           <CharacterDossier
             character={session.state.character}
             year={session.state.calendar.year}
+            onOpenMarket={() => void openMarket()}
           />
           <ActiveStage
             age={session.state.character.age_years}
@@ -274,6 +318,17 @@ export const App: React.FC = () => {
           busy={busy}
           onClose={() => setShowNewModal(false)}
           onCreate={handleCreateLife}
+        />
+      )}
+
+      {showMarket && session && (
+        <MarketModal
+          items={marketItems}
+          gold={session.state.character.gold}
+          age={session.state.character.age_years}
+          busy={busy}
+          onBuy={(itemId) => void handleBuy(itemId)}
+          onClose={() => setShowMarket(false)}
         />
       )}
 

@@ -556,6 +556,90 @@ static EVENTS: &[GameEvent] = &[
             ),
         ],
     },
+    // ---- Adulthood: reachable only with something bought ----
+    GameEvent {
+        id: "mounted_courier",
+        title: "The Northern Road",
+        text: "A rider is wanted to carry letters north. Only someone with a horse can take it.",
+        min_age: 16,
+        max_age: 55,
+        require_trait: Some("Mounted"),
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Ride the long route",
+                o(
+                    25,
+                    -3,
+                    &[("mobility", 2)],
+                    &[],
+                    &[],
+                    Some("You carried letters for a season and came back with coin."),
+                ),
+            ),
+            choice(
+                "Race the other riders",
+                o(
+                    10,
+                    -6,
+                    &[("combat", 1)],
+                    &["Bold"],
+                    &[],
+                    Some("You lost the race and won a reputation."),
+                ),
+            ),
+            choice(
+                "Rest at the inn instead",
+                o(
+                    -5,
+                    6,
+                    &[],
+                    &[],
+                    &[],
+                    Some("You paid for a warm bed and slept."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "bandit_road",
+        title: "Bandits on the Road",
+        text: "Three men step out of the hedgerow and ask for your purse.",
+        min_age: 18,
+        max_age: 60,
+        require_trait: Some("Armed"),
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Draw your blade",
+                o(
+                    20,
+                    -8,
+                    &[("combat", 2)],
+                    &["Veteran"],
+                    &[],
+                    Some("You drove them off and kept their takings."),
+                ),
+            ),
+            choice(
+                "Pay the toll",
+                o(-15, 0, &[], &[], &[], Some("You paid and kept your skin.")),
+            ),
+            choice(
+                "Run for it",
+                o(
+                    0,
+                    -4,
+                    &[("mobility", 1)],
+                    &[],
+                    &[],
+                    Some("You outran them, barely."),
+                ),
+            ),
+        ],
+    },
     // ---- Old age ----
     GameEvent {
         id: "retirement",
@@ -855,7 +939,7 @@ pub fn apply_choice(state: &mut GameState, event: &PendingEvent, choice: usize) 
     let ch = &event.event.choices[choice];
     apply_outcome(state, &ch.outcome);
     let description = ch.outcome.log.unwrap_or(ch.label);
-    push_event(state, event.event.id, event.event.title, description);
+    record_event(state, event.event.id, event.event.title, description);
     if state.character.health <= 0 {
         die(state, "fatal injuries");
     }
@@ -919,10 +1003,10 @@ fn die(state: &mut GameState, cause: &str) {
     state.character.health = 0;
     state.pending_event_id = None;
     let description = format!("Died of {cause} at age {}.", state.character.age_years);
-    push_event(state, "death", "Death", &description);
+    record_event(state, "death", "Death", &description);
 }
 
-fn push_event(state: &mut GameState, event_type: &str, title: &str, description: &str) {
+pub fn record_event(state: &mut GameState, event_type: &str, title: &str, description: &str) {
     let sequence = state.event_log.last().map(|e| e.sequence + 1).unwrap_or(1);
     state.event_log.push(LifeEvent {
         sequence,
@@ -1104,6 +1188,21 @@ mod tests {
         let prof_ev = event_by_id("first_profession").unwrap();
         apply_choice(&mut state, &prof_ev, 0);
         assert_eq!(state.character.profession.as_deref(), Some("Merchant"));
+    }
+
+    #[test]
+    fn mounted_events_require_the_trait() {
+        let mut state = GameState::new("Rider", "Human", 5);
+        state.character.age_years = 20;
+        let courier = event_by_id("mounted_courier").unwrap();
+        assert!(!is_eligible(courier.event, &state));
+        state.character.traits.insert("Mounted".to_string());
+        assert!(is_eligible(courier.event, &state));
+
+        let bandits = event_by_id("bandit_road").unwrap();
+        assert!(!is_eligible(bandits.event, &state));
+        state.character.traits.insert("Armed".to_string());
+        assert!(is_eligible(bandits.event, &state));
     }
 
     #[test]

@@ -118,7 +118,92 @@ const strings = {
 
   // species labels stay proper nouns, only Human is translated
   speciesHuman: { en: "Human", id: "Manusia" },
+
+  // market
+  market: { en: "Market", id: "Pasar" },
+  inventory: { en: "Belongings", id: "Bekal" },
+  goToMarket: { en: "Go to the market", id: "Pergi ke pasar" },
+  marketHint: {
+    en: "Gold buys gear that opens roads a bare purse cannot.",
+    id: "Emas membeli bekal yang membuka jalan yang tak terjangkau kantong kosong.",
+  },
+  buy: { en: "Buy", id: "Beli" },
+  ownedLabel: { en: "Owned", id: "Dimiliki" },
+  needsAge: { en: "Age {age}+", id: "Umur {age}+" },
+  close: { en: "Close", id: "Tutup" },
+  purchaseDone: { en: "Bought {name}.", id: "{name} dibeli." },
+  marketGold: { en: "{gold} Gold to spend", id: "{gold} Emas untuk dibelanjakan" },
+  errNotEnoughGold: { en: "Not enough gold.", id: "Emas tidak cukup." },
+  errTooYoung: { en: "Too young to buy that.", id: "Umur belum cukup untuk itu." },
+  errAlreadyOwned: { en: "You already own that.", id: "Itu sudah Anda miliki." },
+  errDead: { en: "This life has ended.", id: "Hidup ini sudah berakhir." },
+  errUnknownItem: { en: "That item is not for sale.", id: "Barang itu tidak dijual." },
+  errGeneric: { en: "The merchant refuses.", id: "Pedagang menolak." },
 } satisfies Record<string, Entry>;
+
+/** Market goods: canonical id → name and effect line per language. */
+const ITEM_TEXT: Record<string, Entry & { descEn: string; descId: string }> = {
+  herb_bundle: {
+    en: "Herb Bundle",
+    id: "Rampa Herbal",
+    descEn: "+8 vitality, can be bought again",
+    descId: "+8 vitalitas, boleh dibeli lagi",
+  },
+  warm_cloak: {
+    en: "Warm Cloak",
+    id: "Mantel Tebal",
+    descEn: "+5 vitality",
+    descId: "+5 vitalitas",
+  },
+  hand_tools: {
+    en: "Hand Tools",
+    id: "Perkakas Tangan",
+    descEn: "+2 craft",
+    descId: "+2 kerajinan",
+  },
+  old_book: {
+    en: "Old Book",
+    id: "Buku Tua",
+    descEn: "+3 knowledge",
+    descId: "+3 pengetahuan",
+  },
+  short_sword: {
+    en: "Short Sword",
+    id: "Pedang Pendek",
+    descEn: "+3 combat, opens the bandit road",
+    descId: "+3 tempur, membuka jalan bandit",
+  },
+  horse: {
+    en: "Horse",
+    id: "Kuda",
+    descEn: "+3 mobility, opens the northern road",
+    descId: "+3 mobilitas, membuka jalan utara",
+  },
+  cart: {
+    en: "Trade Cart",
+    id: "Kereta Barang",
+    descEn: "+2 craft, +1 charm",
+    descId: "+2 kerajinan, +1 karisma",
+  },
+  small_house: {
+    en: "Small House",
+    id: "Rumah Kecil",
+    descEn: "+10 vitality, you own land",
+    descId: "+10 vitalitas, Anda punya tanah",
+  },
+};
+
+export const itemName = (id: string): string => {
+  const row = ITEM_TEXT[id];
+  if (!row) return id;
+  return current === "id" ? row.id : row.en;
+};
+
+export const itemDesc = (id: string): string => {
+  const row = ITEM_TEXT[id];
+  if (!row) return "";
+  return current === "id" ? row.descId : row.descEn;
+};
 
 export type StringKey = keyof typeof strings;
 

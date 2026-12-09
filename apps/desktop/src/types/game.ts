@@ -114,3 +114,12 @@ export interface TurnResult {
   snapshot: SessionSnapshot;
   delta: TurnDelta | null;
 }
+
+export interface ShopItem {
+  id: string;
+  price: number;
+  min_age: number;
+  repeatable: boolean;
+  owned: boolean;
+  affordable: boolean;
+}

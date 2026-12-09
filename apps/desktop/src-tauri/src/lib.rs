@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use game_core::shop::{self, ShopError};
 use game_core::{age_one_year, apply_choice, can_choose, event_by_id, GameState, PendingEvent};
 use game_storage::{backup_database, open_database, SaveRepository, SaveSlotSummary};
 use rusqlite::Connection;
@@ -102,6 +103,16 @@ pub struct SessionSnapshot {
 pub struct TurnResult {
     pub snapshot: SessionSnapshot,
     pub delta: Option<TurnDelta>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ShopItemView {
+    pub id: String,
+    pub price: i64,
+    pub min_age: u32,
+    pub repeatable: bool,
+    pub owned: bool,
+    pub affordable: bool,
 }
 
 pub struct AppState {
@@ -209,6 +220,41 @@ impl<'a> DesktopService<'a> {
 
         let before = state.clone();
         apply_choice(&mut state, &pending, choice_index);
+        repo.save_state(&id, &state).map_err(|e| e.to_string())?;
+        let delta = compute_delta(&before, &state);
+        Ok(TurnResult {
+            snapshot: build_snapshot(meta.id, meta.name, state),
+            delta: Some(delta),
+        })
+    }
+
+    pub fn shop_catalog(&self, save_id: &str) -> Result<Vec<ShopItemView>, String> {
+        let id = Uuid::parse_str(save_id).map_err(|e| format!("Invalid save id: {e}"))?;
+        let repo = SaveRepository::new(self.conn);
+        let state = repo.load_save(&id).map_err(|e| e.to_string())?;
+        Ok(shop::items()
+            .iter()
+            .map(|item| ShopItemView {
+                id: item.id.to_string(),
+                price: item.price,
+                min_age: item.min_age,
+                repeatable: item.repeatable,
+                owned: shop::owned(&state, item.id),
+                affordable: shop::can_afford(&state, item),
+            })
+            .collect())
+    }
+
+    pub fn buy_item(&self, save_id: &str, item_id: &str) -> Result<TurnResult, String> {
+        let id = Uuid::parse_str(save_id).map_err(|e| format!("Invalid save id: {e}"))?;
+        let repo = SaveRepository::new(self.conn);
+        let meta = repo
+            .metadata(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("Save not found: {save_id}"))?;
+        let mut state = repo.load_save(&id).map_err(|e| e.to_string())?;
+        let before = state.clone();
+        shop::buy(&mut state, item_id).map_err(|e: ShopError| e.key().to_string())?;
         repo.save_state(&id, &state).map_err(|e| e.to_string())?;
         let delta = compute_delta(&before, &state);
         Ok(TurnResult {
@@ -387,6 +433,22 @@ fn choose_option(
 }
 
 #[tauri::command]
+fn shop_catalog(state: State<'_, AppState>, save_id: String) -> Result<Vec<ShopItemView>, String> {
+    let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
+    DesktopService::new(&conn).shop_catalog(&save_id)
+}
+
+#[tauri::command]
+fn buy_item(
+    state: State<'_, AppState>,
+    save_id: String,
+    item_id: String,
+) -> Result<TurnResult, String> {
+    let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
+    DesktopService::new(&conn).buy_item(&save_id, &item_id)
+}
+
+#[tauri::command]
 fn delete_life(state: State<'_, AppState>, save_id: String) -> Result<bool, String> {
     let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
     DesktopService::new(&conn).delete_life(&save_id)
@@ -415,6 +477,8 @@ pub fn run() {
             load_life,
             advance_year,
             choose_option,
+            shop_catalog,
+            buy_item,
             delete_life,
             backup_saves,
         ])
