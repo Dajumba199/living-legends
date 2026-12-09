@@ -1,0 +1,103 @@
+# Living Legends
+
+> **Every Life Is a Legend. Become Anything.**
+
+Living Legends is a **single-player, text-driven, choice-based fantasy life-simulation game**,
+inspired by *BitLife*, *D&D*, *Crusader Kings*, and *RimWorld*. You live entire lives in a
+generated fantasy world: make choices, build a character, and watch each life become a legend.
+
+**Offline-first.** The game runs entirely on your device — no account, no server, no internet
+required. Your lives are saved locally and are yours.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Engine / simulation | Rust (workspace, edition 2021) |
+| Local persistence | SQLite via `rusqlite` (bundled C source, WAL mode) |
+| Serialization | `serde` |
+| Cloud save interface | Traits + types only (`game-cloud`) — no backend shipped |
+| UI (future) | React / TypeScript |
+| Desktop shell (future) | Tauri 2 |
+| Mobile (future) | Android (not yet validated — see docs) |
+
+## Workspace layout
+
+```
+living-legends/
+├── Cargo.toml                      # workspace root (3 crates)
+├── crates/
+│   ├── game-core/                  # pure simulation: calendar, character, rng, state, world
+│   ├── game-storage/               # SQLite persistence of game_core::GameState
+│   │   ├── migrations/             # versioned schema migrations (0001_initial)
+│   │   └── tests/save_system.rs    # end-to-end save/load integration tests
+│   └── game-cloud/                 # CloudSaveProvider / AuthProvider traits + types (no impl)
+└── docs/                           # architecture, cost, cross-platform, roadmap, scaling
+```
+
+### Crate responsibilities
+
+- **`game-core`** — the simulation. Pure Rust, no SQLite, no async runtime, no UI. Depends only on
+  `serde` and `uuid`. Defines `GameState` (character + world + calendar + RNG + event log).
+- **`game-storage`** — persistence. Opens SQLite at an explicit `Path`, runs migrations, and
+  provides `SaveRepository` (create / save / load / list / delete / backup). Uses `rusqlite` with
+  the `bundled` feature so the same SQLite C source compiles on Windows and Android.
+- **`game-cloud`** — the *interface* for a future optional cloud-save layer (`CloudSaveProvider`,
+  `AuthProvider`, `SyncStatus`, `CloudSave`, `CloudSaveMetadata`, `CloudError`). No implementation,
+  no credentials, no backend.
+
+The dependency direction is one-way: `game-core` ← `game-storage` ← `game-cloud`. The simulation
+core never knows cloud or persistence exist.
+
+---
+
+## Quick start
+
+```bash
+# Build the whole workspace
+cargo build
+
+# Run all tests (game-core unit, game-storage unit + integration)
+cargo test
+
+# Build release profile (LTO + stripped symbols)
+cargo build --release
+```
+
+Prerequisites: a recent stable Rust toolchain (validated with `rustc 1.100.1` MSVC on Windows).
+
+---
+
+## Current status
+
+- **Validated on Windows** (MSVC): `cargo test` passes — 22 tests across `game-core` (6 unit),
+  `game-storage` (2 unit + 14 integration). Integration tests cover save/load round-trip,
+  deterministic RNG continuation, multiple save slots, overwrite/delete, foreign-key enforcement,
+  transaction rollback, reopen, backup, WAL mode, and a 100-year simulation with autosave.
+- **Android:** targeted but **not yet validated** on this machine (no Android SDK/NDK installed).
+  See `docs/CROSS_PLATFORM_COMPATIBILITY.md` for the exact validation procedure.
+- **Cloud save:** **deferred.** Only the provider-independent interface exists; no backend, no
+  credentials. See `docs/CLOUD_SAVE_ROADMAP.md`.
+- **Infrastructure:** zero servers, zero cost. See `docs/INFRASTRUCTURE_ARCHITECTURE.md` and
+  `docs/INFRASTRUCTURE_COST_ESTIMATE.md`.
+
+---
+
+## Documentation
+
+| Doc | Covers |
+|---|---|
+| `docs/CLOUD_SYNC_ARCHITECTURE.md` | The trait interface, offline-first model, revisions, conflict detection, `SyncStatus`, retry/recovery, auth, provider-independence |
+| `docs/CROSS_PLATFORM_COMPATIBILITY.md` | Windows vs Android status, Android validation procedure, bundled SQLite rationale, path/sandbox guidance |
+| `docs/INFRASTRUCTURE_ARCHITECTURE.md` | 100-player / zero-server architecture, component diagram |
+| `docs/INFRASTRUCTURE_COST_ESTIMATE.md` | Cost table (IDR 0 dev, Supabase estimates), the IDR 100k/month ceiling |
+| `docs/CLOUD_SAVE_ROADMAP.md` | Phased plan (milestones, no dates), keeping Supabase replaceable |
+| `docs/SCALING_PLAN.md` | Scaling 1 device → 100 players without a server, and what a cloud backend would change |
+
+---
+
+## Repository
+
+<https://github.com/Dajumba199/living-legends> (private)
