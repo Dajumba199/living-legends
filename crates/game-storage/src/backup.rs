@@ -12,9 +12,7 @@ pub fn backup(conn: &Connection, dst: &Path) -> Result<()> {
     let dst = dst
         .to_str()
         .ok_or_else(|| StorageError::Integrity("backup path is not valid UTF-8".into()))?;
-    // VACUUM INTO takes a literal filename (no bind parameters). The path comes
-    // from our own code, not user input; escape single quotes defensively.
-    let escaped = dst.replace('\'', "''");
-    conn.execute_batch(&format!("VACUUM INTO '{escaped}'"))?;
+    // Bundled SQLite 3.46+ supports bound parameters in VACUUM INTO.
+    conn.execute("VACUUM INTO ?1", [dst])?;
     Ok(())
 }

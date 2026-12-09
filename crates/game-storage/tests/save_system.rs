@@ -414,3 +414,128 @@ fn bad_uuid_in_database_is_error_not_panic() {
     let err = repo.list_saves().unwrap_err();
     assert!(matches!(err, StorageError::Integrity(_)));
 }
+
+#[test]
+fn pending_event_id_roundtrips() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let mut state = make_state(99);
+    state.pending_event_id = Some("war_call".to_string());
+    let meta = repo.create_save("Pending", &state).unwrap();
+    assert_eq!(repo.load_save(&meta.id).unwrap(), state);
+
+    state.pending_event_id = None;
+    repo.save_state(&meta.id, &state).unwrap();
+    assert_eq!(repo.load_save(&meta.id).unwrap(), state);
+}
+
+#[test]
+fn save_state_rejects_future_save_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let state = make_state(1);
+    let meta = repo.create_save("Future", &state).unwrap();
+    conn.execute(
+        "UPDATE saves SET save_version = ?1 WHERE id = ?2",
+        rusqlite::params![SAVE_VERSION + 1, meta.id.to_string()],
+    )
+    .unwrap();
+
+    let err = repo.save_state(&meta.id, &state).unwrap_err();
+    assert!(matches!(err, StorageError::SaveVersionTooNew { .. }));
+}
+
+#[test]
+fn invalid_calendar_and_boolean_values_are_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let state = make_state(1);
+    let meta = repo.create_save("BadRange", &state).unwrap();
+    let sid = meta.id.to_string();
+
+    for (sql, val) in [
+        (
+            "UPDATE simulation_state SET calendar_month = ?1 WHERE save_id = ?2",
+            0i64,
+        ),
+        (
+            "UPDATE simulation_state SET calendar_month = ?1 WHERE save_id = ?2",
+            13i64,
+        ),
+        (
+            "UPDATE simulation_state SET calendar_day = ?1 WHERE save_id = ?2",
+            0i64,
+        ),
+        (
+            "UPDATE simulation_state SET calendar_day = ?1 WHERE save_id = ?2",
+            31i64,
+        ),
+    ] {
+        conn.execute(sql, rusqlite::params![val, &sid]).unwrap();
+        let err = repo.load_save(&meta.id).unwrap_err();
+        assert!(
+            matches!(err, StorageError::Integrity(_)),
+            "sql={sql} val={val}"
+        );
+        // Restore valid values before next check.
+        conn.execute(
+            "UPDATE simulation_state SET calendar_month = 1, calendar_day = 1 WHERE save_id = ?1",
+            [&sid],
+        )
+        .unwrap();
+    }
+
+    conn.execute(
+        "UPDATE characters SET is_alive = 2 WHERE save_id = ?1",
+        [&sid],
+    )
+    .unwrap();
+    let err = repo.load_save(&meta.id).unwrap_err();
+    assert!(matches!(err, StorageError::Integrity(_)));
+}
+
+#[test]
+fn missing_child_rows_return_integrity_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let state = make_state(1);
+    let meta = repo.create_save("Broken", &state).unwrap();
+    let sid = meta.id.to_string();
+    conn.execute("DELETE FROM world_state WHERE save_id = ?1", [&sid])
+        .unwrap();
+    let err = repo.load_save(&meta.id).unwrap_err();
+    assert!(matches!(err, StorageError::Integrity(_)));
+
+    conn.execute("DELETE FROM characters WHERE save_id = ?1", [&sid])
+        .unwrap();
+    let err = repo.load_save(&meta.id).unwrap_err();
+    assert!(matches!(err, StorageError::Integrity(_)));
+}
+
+#[test]
+fn backup_handles_apostrophe_in_path_and_busy_timeout_is_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("save.db")).unwrap();
+    let timeout: i64 = conn
+        .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+        .unwrap();
+    assert!(timeout > 0, "expected positive busy_timeout, got {timeout}");
+
+    let repo = SaveRepository::new(&conn);
+    let state = make_state(2025);
+    let meta = repo.create_save("Apostrophe", &state).unwrap();
+
+    let backup_path = dir.path().join("hero's_backup.db");
+    backup_database(&conn, &backup_path).unwrap();
+    let bconn = open_database(&backup_path).unwrap();
+    let brepo = SaveRepository::new(&bconn);
+    assert_eq!(brepo.load_save(&meta.id).unwrap(), state);
+}

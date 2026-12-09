@@ -7,7 +7,7 @@
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
-use game_core::{age_one_year, apply_choice, GameState};
+use game_core::{age_one_year, apply_choice, can_choose, event_by_id, GameState, PendingEvent};
 use game_storage::{open_database, SaveRepository};
 
 /// OS-specific data directory for the save database. No dependency: uses
@@ -69,8 +69,12 @@ pub fn play_life(
     output: &mut impl Write,
     seed: u64,
 ) -> io::Result<()> {
-    let name = read_required(input, output, "Name: ")?;
-    let species = read_required(input, output, "Species: ")?;
+    let Some(name) = read_required(input, output, "Name: ")? else {
+        return Ok(());
+    };
+    let Some(species) = read_required(input, output, "Species: ")? else {
+        return Ok(());
+    };
     let mut state = GameState::new(&name, &species, seed);
     writeln!(output, "Seed: {seed}")?;
     let meta = repo
@@ -80,18 +84,54 @@ pub fn play_life(
     life_loop(repo, meta.id, &mut state, input, output)
 }
 
-/// Resumes the most recent save. Exposed so tests can drive it directly.
+/// Resumes a saved game (prompts when multiple saves exist). Exposed so tests
+/// can drive it directly.
 pub fn resume(
     repo: &SaveRepository,
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> io::Result<()> {
     let saves = repo.list_saves().map_err(io_error)?;
-    let Some(meta) = saves.into_iter().next() else {
+    if saves.is_empty() {
         writeln!(output, "No saves yet.")?;
         return Ok(());
+    }
+    let meta = if saves.len() == 1 {
+        saves.into_iter().next().unwrap()
+    } else {
+        for (i, m) in saves.iter().enumerate() {
+            writeln!(
+                output,
+                "  {}. {} (last played {})",
+                i + 1,
+                m.name,
+                m.last_played_at
+            )?;
+        }
+        loop {
+            write!(output, "Continue which number (q to cancel): ")?;
+            output.flush()?;
+            let Some(line) = read_line(input)? else {
+                return Ok(());
+            };
+            if is_quit(&line) {
+                return Ok(());
+            }
+            match line.parse::<usize>() {
+                Ok(n) if n >= 1 && n <= saves.len() => {
+                    break saves.into_iter().nth(n - 1).unwrap();
+                }
+                _ => writeln!(output, "Invalid choice.")?,
+            }
+        }
     };
+
     let mut state = repo.load_save(&meta.id).map_err(io_error)?;
+    if !state.character.is_alive {
+        writeln!(output, "Viewing completed life '{}'...", meta.name)?;
+        print_summary(&state, output)?;
+        return Ok(());
+    }
     writeln!(output, "Continuing '{}'...", meta.name)?;
     life_loop(repo, meta.id, &mut state, input, output)
 }
@@ -154,13 +194,24 @@ fn delete_flow(
     let Some(line) = read_line(input)? else {
         return Ok(());
     };
-    if line.eq_ignore_ascii_case("q") {
+    if is_quit(&line) {
         return Ok(());
     }
     match line.parse::<usize>() {
         Ok(n) if n >= 1 && n <= saves.len() => {
-            repo.delete_save(&saves[n - 1].id).map_err(io_error)?;
-            writeln!(output, "Deleted.")?;
+            let target = &saves[n - 1];
+            write!(output, "Permanently delete '{}'? (y/N): ", target.name)?;
+            output.flush()?;
+            let Some(confirm) = read_line(input)? else {
+                writeln!(output, "Cancelled.")?;
+                return Ok(());
+            };
+            if confirm.eq_ignore_ascii_case("y") || confirm.eq_ignore_ascii_case("yes") {
+                repo.delete_save(&target.id).map_err(io_error)?;
+                writeln!(output, "Deleted.")?;
+            } else {
+                writeln!(output, "Cancelled.")?;
+            }
         }
         _ => writeln!(output, "Invalid choice.")?,
     }
@@ -175,52 +226,137 @@ fn life_loop(
     output: &mut impl Write,
 ) -> io::Result<()> {
     loop {
-        writeln!(output, "{}", status(state))?;
-        write!(output, "Press Enter to age one year (q to save & quit): ")?;
-        output.flush()?;
-        let Some(line) = read_line(input)? else {
-            save(repo, save_id, state, output)?;
-            return Ok(());
-        };
-        if line.eq_ignore_ascii_case("q") {
-            save(repo, save_id, state, output)?;
-            return Ok(());
-        }
-
-        let event = age_one_year(state);
         if !state.character.is_alive {
-            save(repo, save_id, state, output)?;
             print_summary(state, output)?;
             return Ok(());
         }
-        if let Some(event) = event {
-            writeln!(output, "\n{}", event.event.title)?;
-            writeln!(output, "{}", event.event.text)?;
-            for (i, ch) in event.event.choices.iter().enumerate() {
-                writeln!(output, "  {}. {}", i + 1, ch.label)?;
+
+        writeln!(output, "{}", status(state))?;
+
+        let event = match state.pending_event_id.as_deref().and_then(event_by_id) {
+            Some(ev) => Some(ev),
+            None => {
+                state.pending_event_id = None;
+                match prompt_advance_year_step(repo, save_id, state, input, output)? {
+                    YearStep::Quit => return Ok(()),
+                    YearStep::Aged(ev) => {
+                        if !state.character.is_alive {
+                            return Ok(());
+                        }
+                        ev
+                    }
+                }
             }
-            let choice = loop {
-                write!(output, "Choice (1..{}): ", event.event.choices.len())?;
-                output.flush()?;
-                let Some(line) = read_line(input)? else {
-                    save(repo, save_id, state, output)?;
-                    return Ok(());
-                };
-                if line.eq_ignore_ascii_case("q") {
-                    save(repo, save_id, state, output)?;
-                    return Ok(());
-                }
-                match line.parse::<usize>() {
-                    Ok(n) if n >= 1 && n <= event.event.choices.len() => break n - 1,
-                    _ => writeln!(output, "Invalid choice.")?,
-                }
+        };
+
+        if let Some(event) = event {
+            let Some(choice) = prompt_event_choice(repo, save_id, state, &event, input, output)?
+            else {
+                return Ok(());
             };
             apply_choice(state, &event, choice);
+            if !state.character.is_alive {
+                save(repo, save_id, state, output)?;
+                print_summary(state, output)?;
+                return Ok(());
+            }
         }
 
         // Autosave after every completed turn.
         repo.save_state(&save_id, state).map_err(io_error)?;
     }
+}
+
+enum YearStep {
+    Quit,
+    Aged(Option<PendingEvent>),
+}
+
+fn prompt_advance_year_step(
+    repo: &SaveRepository,
+    save_id: uuid::Uuid,
+    state: &mut GameState,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> io::Result<YearStep> {
+    loop {
+        write!(output, "Press Enter to age one year (q to save & quit): ")?;
+        output.flush()?;
+        let Some(line) = read_line(input)? else {
+            save(repo, save_id, state, output)?;
+            return Ok(YearStep::Quit);
+        };
+        if is_quit(&line) {
+            save(repo, save_id, state, output)?;
+            return Ok(YearStep::Quit);
+        }
+        if line.is_empty() {
+            let ev = age_one_year(state);
+            if !state.character.is_alive {
+                save(repo, save_id, state, output)?;
+                print_summary(state, output)?;
+            }
+            return Ok(YearStep::Aged(ev));
+        }
+        writeln!(
+            output,
+            "Invalid input. Press Enter to age one year, or 'q' to save & quit."
+        )?;
+    }
+}
+
+fn prompt_event_choice(
+    repo: &SaveRepository,
+    save_id: uuid::Uuid,
+    state: &GameState,
+    event: &PendingEvent,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> io::Result<Option<usize>> {
+    writeln!(output, "\n{}", event.event.title)?;
+    writeln!(output, "{}", event.event.text)?;
+    for (i, ch) in event.event.choices.iter().enumerate() {
+        if can_choose(state, ch) {
+            writeln!(output, "  {}. {}", i + 1, ch.label)?;
+        } else {
+            writeln!(
+                output,
+                "  {}. {} [need {} gold]",
+                i + 1,
+                ch.label,
+                ch.outcome.gold_delta.unsigned_abs()
+            )?;
+        }
+    }
+    loop {
+        write!(
+            output,
+            "Choice (1..{}, q to save & quit): ",
+            event.event.choices.len()
+        )?;
+        output.flush()?;
+        let Some(line) = read_line(input)? else {
+            save(repo, save_id, state, output)?;
+            return Ok(None);
+        };
+        if is_quit(&line) {
+            save(repo, save_id, state, output)?;
+            return Ok(None);
+        }
+        match line.parse::<usize>() {
+            Ok(n) if n >= 1 && n <= event.event.choices.len() => {
+                if can_choose(state, &event.event.choices[n - 1]) {
+                    return Ok(Some(n - 1));
+                }
+                writeln!(output, "Not enough gold.")?;
+            }
+            _ => writeln!(output, "Invalid choice.")?,
+        }
+    }
+}
+
+fn is_quit(line: &str) -> bool {
+    line.eq_ignore_ascii_case("q") || line.eq_ignore_ascii_case("quit")
 }
 
 fn save(
@@ -235,6 +371,24 @@ fn save(
 }
 
 fn status(state: &GameState) -> String {
+    let profession = state
+        .character
+        .profession
+        .as_deref()
+        .map(|p| format!(", {p}"))
+        .unwrap_or_default();
+    let skills = if state.character.skills.is_empty() {
+        String::new()
+    } else {
+        let list = state
+            .character
+            .skills
+            .iter()
+            .map(|(k, v)| format!("{k}:{v}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(" | Skills: {list}")
+    };
     let traits = if state.character.traits.is_empty() {
         String::new()
     } else {
@@ -250,13 +404,15 @@ fn status(state: &GameState) -> String {
         )
     };
     format!(
-        "Year {} | {} ({}), age {}, HP {}, Gold {}{}",
+        "Year {} | {} ({}{}), age {}, HP {}, Gold {}{}{}",
         state.calendar.year,
         state.character.name,
         state.character.species,
+        profession,
         state.character.age_years,
         state.character.health,
         state.character.gold,
+        skills,
         traits,
     )
 }
@@ -264,23 +420,40 @@ fn status(state: &GameState) -> String {
 fn print_summary(state: &GameState, output: &mut impl Write) -> io::Result<()> {
     writeln!(
         output,
-        "\n\u{1f480} {} died at age {}.",
+        "\n--- {} died at age {}. ---",
         state.character.name, state.character.age_years
     )?;
+    if let Some(prof) = state.character.profession.as_deref() {
+        writeln!(output, "Profession: {prof}")?;
+    }
     writeln!(output, "Gold: {}", state.character.gold)?;
-    let traits = state
-        .character
-        .traits
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(", ");
-    writeln!(output, "Traits: {}", traits)?;
+    if !state.character.skills.is_empty() {
+        let skills = state
+            .character
+            .skills
+            .iter()
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(output, "Skills: {skills}")?;
+    }
+    let traits = if state.character.traits.is_empty() {
+        "(none)".to_string()
+    } else {
+        state
+            .character
+            .traits
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    writeln!(output, "Traits: {traits}")?;
     writeln!(output, "\nLife story:")?;
     for ev in &state.event_log {
         writeln!(
             output,
-            "  [Year {}] {} — {}",
+            "  [Year {}] {} - {}",
             ev.year, ev.title, ev.description
         )?;
     }
@@ -301,14 +474,14 @@ fn read_required(
     input: &mut impl BufRead,
     output: &mut impl Write,
     prompt: &str,
-) -> io::Result<String> {
+) -> io::Result<Option<String>> {
     loop {
         write!(output, "{prompt}")?;
         output.flush()?;
         match read_line(input)? {
-            Some(line) if !line.is_empty() => return Ok(line),
+            Some(line) if !line.is_empty() => return Ok(Some(line)),
             Some(_) => writeln!(output, "Cannot be empty.")?,
-            None => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "end of input")),
+            None => return Ok(None),
         }
     }
 }

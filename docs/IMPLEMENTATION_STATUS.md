@@ -17,21 +17,21 @@ save/load round-trip, determinism, backup, WAL, and the 100-year simulation.
 | Feature | Status | Notes |
 | --- | --- | --- |
 | SQLite schema (9 domain tables + `schema_migrations`) | **VERIFIED** | Created by `0001_initial` + runner; table-existence and FK/cascade tests pass. |
-| Migration runner | **VERIFIED** | Idempotency and table-creation unit tests pass. |
-| Save/load round-trip (`SaveRepository`) | **VERIFIED** | Byte-exact round-trip across 19 integration tests. |
+| Migration runner | **VERIFIED** | 2 migrations (`0001_initial`, `0002_pending_event_and_index_cleanup`); idempotency, schema, and unknown-migration tests pass (4 unit tests). |
+| Save/load round-trip (`SaveRepository`) | **VERIFIED** | Byte-exact round-trip across 24 integration tests. |
 | Deterministic RNG persistence | **VERIFIED** | Full SplitMix64 state persisted; 5000-draw continuation test is identical. |
 | Backup (`VACUUM INTO`) | **VERIFIED** | `backup_roundtrip` opens the backup and loads identical state. |
 | WAL mode + `foreign_keys=ON` + `synchronous=FULL` | **VERIFIED** | `wal_mode_is_enabled`, `foreign_keys_are_enforced_by_default` pass. |
 | 100-year simulation with autosave | **VERIFIED** | 100 autosaves (year boundaries); final state round-trips exactly. |
 | Save versioning gate | **VERIFIED** | `load_save` rejects `save_version > SAVE_VERSION`. |
 | Checked conversions on read | **VERIFIED** | Out-of-range DB values map to `StorageError::Integrity`, never panic. |
-| Gameplay rules (`life` module) | **VERIFIED** | 16 events, `age_one_year`, `apply_choice`; 5 unit tests (determinism, sequence monotonicity, dead-stays-dead, event-table invariants, 120-year termination). |
+| Gameplay rules (`life` module) | **VERIFIED** | 16 events, `age_one_year`, `apply_choice`, `can_choose`, `event_by_id`; 10 unit tests (determinism, fatal choices, non-repeatability, affordability, pending-event resume, 120-year termination). |
 | SplitMix64 RNG (`game-core`) | **TESTED** | 5 unit tests (seed equality, divergence, resume, serde, extreme ranges). |
-| Game calendar (30-day month / 360-day year MVP) | **TESTED** | 2 unit tests (boundary rollover, 100 years). |
-| Terminal game (`game-cli`) | **TESTED** | Playable via `cargo run -p game-cli`; 2 integration tests drive the loop with scripted input (full life to death; quit+resume restores exact age). |
+| Game calendar (30-day month / 360-day year MVP) | **TESTED** | 4 unit tests (boundary rollover, 100 years, saturating `advance_years`, `is_valid`). |
+| Terminal game (`game-cli`) | **VERIFIED** | Playable via `cargo run -p game-cli`; 8 integration tests (full life, quit+resume, pending event preservation, slot picker, dead-save summary, delete confirmation, EOF handling). |
 | `SaveRepository` (list/delete/metadata/save_exists) | **VERIFIED** | Exercised by multi-slot, delete+cascade, and error tests. |
-| `game-cloud` cloud-save trait (no impl) | **IMPLEMENTED** | `CloudSaveProvider` / `AuthProvider` traits and types only; no provider. |
-| CI (Windows + Linux) | **IMPLEMENTED** | `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, test. |
+| `game-cloud` cloud-save trait (no impl) | **TESTED** | `CloudSaveProvider` / `AuthProvider` traits and types only; 2 serde/error unit tests. |
+| CI (Windows + Linux) | **VERIFIED** | `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, debug + release tests on Ubuntu & Windows. |
 | Cloud backend implementation | **NOT STARTED** | No provider is implemented or shipped. |
 | Android build | **NOT STARTED** | No Android SDK on this machine; target untested. |
 | Tauri / React UI | **NOT STARTED** | No UI crate exists. |
