@@ -280,3 +280,8 @@ CREATE INDEX idx_life_events_save ON life_events(save_id, sequence);
 - `world_state.seed` likewise stores a `u64` seed via a bit-preserving cast.
 - `life_events.description` defaults to `''` and is `NOT NULL`, matching the
   Rust `LifeEvent` model where description is a `String` (never `Option`).
+- Migration `0002_pending_event_and_index_cleanup` adds
+  `simulation_state.pending_event_id TEXT` (persisting an unresolved event
+  across save/resume) and drops the four redundant explicit indexes
+  (`idx_attributes_character`, `idx_skills_character`, `idx_traits_character`,
+  `idx_life_events_save`) already covered by `UNIQUE` constraints.

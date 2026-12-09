@@ -27,28 +27,33 @@ required. Your lives are saved locally and are yours.
 
 ```
 living-legends/
-├── Cargo.toml                      # workspace root (3 crates)
+├── Cargo.toml                      # workspace root (4 crates)
 ├── crates/
-│   ├── game-core/                  # pure simulation: calendar, character, rng, state, world
+│   ├── game-core/                  # pure simulation: calendar, character, life, rng, state, world
 │   ├── game-storage/               # SQLite persistence of game_core::GameState
-│   │   ├── migrations/             # versioned schema migrations (0001_initial)
+│   │   ├── migrations/             # versioned schema migrations (0001_initial, 0002_...)
 │   │   └── tests/save_system.rs    # end-to-end save/load integration tests
-│   └── game-cloud/                 # CloudSaveProvider / AuthProvider traits + types (no impl)
+│   ├── game-cloud/                 # CloudSaveProvider / AuthProvider traits + types (no impl)
+│   └── game-cli/                   # playable terminal MVP (BufRead / Write loops + integration tests)
 └── docs/                           # architecture, cost, cross-platform, roadmap, scaling
 ```
 
 ### Crate responsibilities
 
 - **`game-core`** — the simulation. Pure Rust, no SQLite, no async runtime, no UI. Depends only on
-  `serde` and `uuid`. Defines `GameState` (character + world + calendar + RNG + event log).
+  `serde` and `uuid`. Defines `GameState` (character + world + calendar + RNG + event log) and
+  `life` gameplay rules.
 - **`game-storage`** — persistence. Opens SQLite at an explicit `Path`, runs migrations, and
   provides `SaveRepository` (create / save / load / list / delete / backup). Uses `rusqlite` with
   the `bundled` feature so the same SQLite C source compiles on Windows and Android.
-- **`game-cloud`** — the *interface* for a future optional cloud-save layer (`CloudSaveProvider`,
-  `AuthProvider`, `SyncStatus`, `CloudSave`, `CloudSaveMetadata`, `CloudError`). No implementation,
-  no credentials, no backend.
+- **`game-cli`** — terminal UI. Reads input, prints status/events/summary, and persists via
+  `game-storage`.
+- **`game-cloud`** — standalone *interface* for a future optional cloud-save layer
+  (`CloudSaveProvider`, `AuthProvider`, `SyncStatus`, `CloudSave`, `CloudSaveMetadata`,
+  `CloudError`). Depends on neither `game-core` nor `game-storage`. No implementation, no
+  credentials, no backend.
 
-The dependency direction is one-way: `game-core` ← `game-storage` ← `game-cloud`. The simulation
+The dependency direction is one-way: `game-core` ← `game-storage` ← `game-cli`. The simulation
 core never knows cloud or persistence exist.
 
 ---
@@ -56,11 +61,14 @@ core never knows cloud or persistence exist.
 ## Quick start
 
 ```bash
+# Play the terminal MVP
+cargo run -p game-cli
+
 # Build the whole workspace
 cargo build
 
-# Run all tests (game-core unit, game-storage unit + integration)
-cargo test
+# Run all tests (game-core, game-storage, game-cloud, game-cli)
+cargo test --workspace
 
 # Build release profile (LTO + stripped symbols)
 cargo build --release
@@ -72,10 +80,12 @@ Prerequisites: a recent stable Rust toolchain (validated with `rustc 1.100.1` MS
 
 ## Current status
 
-- **Validated on Windows** (MSVC): `cargo test` passes — 22 tests across `game-core` (6 unit),
-  `game-storage` (2 unit + 14 integration). Integration tests cover save/load round-trip,
+- **Validated on Windows** (MSVC) and **CI (Windows + Ubuntu)**: `cargo test --workspace` passes —
+  57 tests across `game-core` (19 unit), `game-storage` (4 unit + 24 integration), `game-cloud`
+  (2 unit), and `game-cli` (8 integration). Integration tests cover save/load round-trip,
   deterministic RNG continuation, multiple save slots, overwrite/delete, foreign-key enforcement,
-  transaction rollback, reopen, backup, WAL mode, and a 100-year simulation with autosave.
+  transaction rollback, reopen, backup, WAL mode, 100-year simulation with autosave, and full
+  terminal gameplay loops.
 - **Android:** targeted but **not yet validated** on this machine (no Android SDK/NDK installed).
   See `docs/CROSS_PLATFORM_COMPATIBILITY.md` for the exact validation procedure.
 - **Cloud save:** **deferred.** Only the provider-independent interface exists; no backend, no

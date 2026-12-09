@@ -10,10 +10,16 @@ use crate::error::{Result, StorageError};
 
 /// Ordered, append-only list of migrations. Never edit an applied migration;
 /// add a new one instead. Each entry is `(version, sql)`.
-const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_initial",
-    include_str!("../migrations/0001_initial.sql"),
-)];
+const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001_initial",
+        include_str!("../migrations/0001_initial.sql"),
+    ),
+    (
+        "0002_pending_event_and_index_cleanup",
+        include_str!("../migrations/0002_pending_event_and_index_cleanup.sql"),
+    ),
+];
 
 pub fn run(conn: &Connection) -> Result<()> {
     conn.execute_batch(
@@ -28,6 +34,16 @@ pub fn run(conn: &Connection) -> Result<()> {
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         rows.collect::<std::result::Result<_, _>>()?
     };
+
+    // A database that has applied a migration this build does not know is from
+    // a newer release. Refuse to touch it rather than silently half-migrating.
+    for version in &applied {
+        if !MIGRATIONS.iter().any(|(v, _)| v == version) {
+            return Err(StorageError::Migration(format!(
+                "database has applied migration '{version}' that this build does not know"
+            )));
+        }
+    }
 
     for (version, sql) in MIGRATIONS {
         if applied.contains(*version) {
@@ -89,6 +105,55 @@ mod tests {
             assert!(
                 tables.contains(&expected.to_string()),
                 "missing table {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_applied_migration_is_an_error() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations (version) VALUES ('9999_unknown')",
+            [],
+        )
+        .unwrap();
+        let err = run(&conn).unwrap_err();
+        assert!(matches!(err, StorageError::Migration(_)));
+    }
+
+    #[test]
+    fn migration_0002_adds_pending_event_and_drops_redundant_indexes() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+
+        let cols: Vec<String> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(simulation_state)").unwrap();
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+            rows.collect::<std::result::Result<_, _>>().unwrap()
+        };
+        assert!(
+            cols.contains(&"pending_event_id".to_string()),
+            "missing pending_event_id column: {:?}",
+            cols
+        );
+
+        let indexes: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT name FROM sqlite_master WHERE type='index'")
+                .unwrap();
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0)).unwrap();
+            rows.collect::<std::result::Result<_, _>>().unwrap()
+        };
+        for dropped in [
+            "idx_attributes_character",
+            "idx_skills_character",
+            "idx_traits_character",
+            "idx_life_events_save",
+        ] {
+            assert!(
+                !indexes.contains(&dropped.to_string()),
+                "redundant index {dropped} should have been dropped"
             );
         }
     }

@@ -27,6 +27,8 @@ pub struct GameState {
     pub calendar: GameCalendar,
     pub rng: RngState,
     pub event_log: Vec<LifeEvent>,
+    #[serde(default)]
+    pub pending_event_id: Option<String>,
 }
 
 impl GameState {
@@ -37,6 +39,7 @@ impl GameState {
             calendar: GameCalendar::default(),
             rng: RngState::seed(world_seed),
             event_log: Vec::new(),
+            pending_event_id: None,
         }
     }
 }

@@ -34,7 +34,7 @@ impl GameCalendar {
             self.month += 1;
             if self.month > Self::MONTHS_PER_YEAR {
                 self.month = 1;
-                self.year += 1;
+                self.year = self.year.saturating_add(1);
             }
         }
     }
@@ -46,7 +46,12 @@ impl GameCalendar {
     }
 
     pub fn advance_years(&mut self, years: u32) {
-        self.advance_days(years * Self::DAYS_PER_YEAR);
+        self.year = self.year.saturating_add(years);
+    }
+
+    pub fn is_valid(&self) -> bool {
+        (1..=Self::MONTHS_PER_YEAR).contains(&self.month)
+            && (1..=Self::DAYS_PER_MONTH).contains(&self.day)
     }
 }
 
@@ -79,5 +84,43 @@ mod tests {
         assert_eq!(c.year, 100);
         assert_eq!(c.month, 1);
         assert_eq!(c.day, 1);
+    }
+
+    #[test]
+    fn advance_years_saturates_without_overflow() {
+        let mut c = GameCalendar::default();
+        c.advance_years(u32::MAX);
+        assert_eq!(c.year, u32::MAX);
+        c.advance_years(1);
+        assert_eq!(c.year, u32::MAX);
+    }
+
+    #[test]
+    fn validates_month_and_day_ranges() {
+        assert!(GameCalendar::default().is_valid());
+        assert!(!GameCalendar {
+            year: 0,
+            month: 0,
+            day: 1
+        }
+        .is_valid());
+        assert!(!GameCalendar {
+            year: 0,
+            month: 13,
+            day: 1
+        }
+        .is_valid());
+        assert!(!GameCalendar {
+            year: 0,
+            month: 1,
+            day: 0
+        }
+        .is_valid());
+        assert!(!GameCalendar {
+            year: 0,
+            month: 1,
+            day: 31
+        }
+        .is_valid());
     }
 }
