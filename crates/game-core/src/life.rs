@@ -80,6 +80,27 @@ const fn choice(label: &'static str, outcome: Outcome) -> Choice {
     Choice { label, outcome }
 }
 
+/// Minimum years between two occurrences of the same event id (0 = no limit).
+///
+/// Kept as a table instead of a `GameEvent` field so the existing event
+/// literals stay untouched.
+const EVENT_COOLDOWN_YEARS: &[(&str, u32)] = &[
+    ("childhood_fever", 4),
+    ("school_days", 2),
+    ("market_errand", 3),
+    ("village_bully", 4),
+    ("chores_at_home", 3),
+    ("winter_cough", 5),
+    ("romance", 3),
+    ("wanderlust", 4),
+    ("war_call", 6),
+    ("business_venture", 5),
+    ("windfall", 6),
+    ("passing_wisdom", 5),
+    ("aging_ailment", 4),
+    ("reflection", 5),
+];
+
 /// The event table, spread across childhood, adulthood and old age.
 static EVENTS: &[GameEvent] = &[
     // ---- Childhood ----
@@ -124,6 +145,411 @@ static EVENTS: &[GameEvent] = &[
                     &["Pampered"],
                     &[],
                     Some("You were carried everywhere."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "sibling_arrives",
+        title: "A New Arrival",
+        text: "A baby brother or sister is born into the household.",
+        min_age: 2,
+        max_age: 5,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: false,
+        choices: &[
+            choice(
+                "Help with the baby",
+                o(
+                    0,
+                    0,
+                    &[("charm", 1)],
+                    &["Nurturing"],
+                    &[],
+                    Some("You learned to care for someone smaller than you."),
+                ),
+            ),
+            choice(
+                "Demand your old place",
+                o(
+                    0,
+                    0,
+                    &[],
+                    &["Jealous"],
+                    &[],
+                    Some("You sulked until the household gave in."),
+                ),
+            ),
+            choice(
+                "Ignore the crying",
+                o(
+                    0,
+                    0,
+                    &[("stealth", 1)],
+                    &["Detached"],
+                    &[],
+                    Some("You learned to slip away from noise."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "stray_dog",
+        title: "The Stray Dog",
+        text: "A thin dog follows you home from the fields.",
+        min_age: 3,
+        max_age: 6,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: false,
+        choices: &[
+            choice(
+                "Feed it your scraps",
+                o(
+                    0,
+                    0,
+                    &[("charm", 1)],
+                    &["Kind"],
+                    &[],
+                    Some("The dog guarded your door for years."),
+                ),
+            ),
+            choice(
+                "Keep it as your own",
+                o(
+                    0,
+                    1,
+                    &[("mobility", 1)],
+                    &["Companion"],
+                    &[],
+                    Some("You and the dog went everywhere together."),
+                ),
+            ),
+            choice(
+                "Chase it off",
+                o(
+                    0,
+                    0,
+                    &[("combat", 1)],
+                    &[],
+                    &[],
+                    Some("You learned that kindness is a choice you can refuse."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "winter_cough",
+        title: "Winter Cough",
+        text: "The cold settles in your chest and will not leave.",
+        min_age: 4,
+        max_age: 11,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Stay in bed for the season",
+                o(
+                    0,
+                    6,
+                    &[],
+                    &[],
+                    &[],
+                    Some("You lost a season but healed well."),
+                ),
+            ),
+            choice(
+                "Play outside anyway",
+                o(
+                    0,
+                    -7,
+                    &[("mobility", 1)],
+                    &[],
+                    &[],
+                    Some("You coughed through the year but never stayed indoors."),
+                ),
+            ),
+            choice(
+                "Buy the herbalist's tonic",
+                o(
+                    -5,
+                    12,
+                    &[],
+                    &[],
+                    &[],
+                    Some("The tonic tasted foul and worked."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "market_errand",
+        title: "Market Errand",
+        text: "You are sent to the market alone for the first time with a few coins.",
+        min_age: 5,
+        max_age: 8,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Count every coin twice",
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 2)],
+                    &["Prudent"],
+                    &[],
+                    Some("You came home with the exact change and a lesson in numbers."),
+                ),
+            ),
+            choice(
+                "Pocket a coin for yourself",
+                o(
+                    3,
+                    0,
+                    &[("stealth", 1)],
+                    &["Sneaky"],
+                    &[],
+                    Some("Nobody counted the coins that day."),
+                ),
+            ),
+            choice(
+                "Ask the merchant a hundred questions",
+                o(
+                    0,
+                    0,
+                    &[("charm", 1), ("knowledge", 1)],
+                    &["Curious"],
+                    &[],
+                    Some("The merchant enjoyed the company and answered every question."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "village_bully",
+        title: "The Village Bully",
+        text: "The smith's son decides you are easy sport.",
+        min_age: 6,
+        max_age: 9,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Stand your ground",
+                o(
+                    0,
+                    -4,
+                    &[("combat", 2)],
+                    &["Brave"],
+                    &[],
+                    Some("You took the beating and kept your feet."),
+                ),
+            ),
+            choice(
+                "Tell the elders",
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 1)],
+                    &["Prudent"],
+                    &[],
+                    Some("The elders spoke to his father. The beatings stopped."),
+                ),
+            ),
+            choice(
+                "Make him laugh instead",
+                o(
+                    0,
+                    0,
+                    &[("charm", 2)],
+                    &["Gregarious"],
+                    &[],
+                    Some("He became your friend, to everyone's surprise."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "secret_in_the_woods",
+        title: "A Secret in the Woods",
+        text: "Tracks lead into the treeline behind the village; nobody knows what made them.",
+        min_age: 7,
+        max_age: 10,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: false,
+        choices: &[
+            choice(
+                "Follow the tracks",
+                o(
+                    0,
+                    -2,
+                    &[("mobility", 2)],
+                    &["Curious"],
+                    &[],
+                    Some("You found an old shrine the village had forgotten."),
+                ),
+            ),
+            choice(
+                "Mark the spot and go home",
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 1)],
+                    &["Cautious"],
+                    &[],
+                    Some("You told the hunters exactly where to look."),
+                ),
+            ),
+            choice(
+                "Run back without looking",
+                o(
+                    0,
+                    0,
+                    &[],
+                    &["Timid"],
+                    &[],
+                    Some("You never went into those trees again."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "chores_at_home",
+        title: "Chores at Home",
+        text: "The household work now falls partly on you.",
+        min_age: 8,
+        max_age: 11,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Do them without a word",
+                o(
+                    2,
+                    0,
+                    &[],
+                    &["Disciplined"],
+                    &[],
+                    Some("Your steadiness was noticed."),
+                ),
+            ),
+            choice(
+                "Bargain for a wage",
+                o(
+                    4,
+                    0,
+                    &[("charm", 1)],
+                    &["Shrewd"],
+                    &[],
+                    Some("You got paid for work that used to be free."),
+                ),
+            ),
+            choice(
+                "Slip away to play",
+                o(
+                    0,
+                    1,
+                    &[("mobility", 1)],
+                    &["Carefree"],
+                    &[],
+                    Some("The chores waited; the afternoon did not."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "wandering_bard",
+        title: "The Wandering Bard",
+        text: "A bard with a lute and worn boots stops at the village inn.",
+        min_age: 9,
+        max_age: 12,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: false,
+        choices: &[
+            choice(
+                "Listen to every tale",
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 2), ("charm", 1)],
+                    &[],
+                    &[],
+                    Some("You memorised the songs of a hundred places."),
+                ),
+            ),
+            choice(
+                "Ask him to teach you the lute",
+                o(
+                    0,
+                    0,
+                    &[("charm", 2)],
+                    &["Musical"],
+                    &[],
+                    Some("He left you a lute and three chords to practise."),
+                ),
+            ),
+            choice(
+                "Lift his purse while he plays",
+                o(
+                    6,
+                    -1,
+                    &[("stealth", 2)],
+                    &["Sneaky"],
+                    &[],
+                    Some("The purse was light, but the lesson was not."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
+        id: "first_coin",
+        title: "First Coin Earned",
+        text: "The harvest is heavy and the farmer needs extra hands.",
+        min_age: 10,
+        max_age: 12,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: false,
+        choices: &[
+            choice(
+                "Work the whole harvest",
+                o(
+                    5,
+                    -2,
+                    &[("combat", 1)],
+                    &["Diligent"],
+                    &[],
+                    Some("You earned your first wage in sweat."),
+                ),
+            ),
+            choice(
+                "Sell wild berries at the roadside",
+                o(
+                    3,
+                    0,
+                    &[("knowledge", 1), ("charm", 1)],
+                    &["Shrewd"],
+                    &[],
+                    Some("You learned what a customer wants before you pick it."),
+                ),
+            ),
+            choice(
+                "Spend the day playing",
+                o(
+                    0,
+                    1,
+                    &[("mobility", 1)],
+                    &["Carefree"],
+                    &[],
+                    Some("You stayed a child one year longer."),
                 ),
             ),
         ],
@@ -903,6 +1329,21 @@ fn is_eligible(e: &GameEvent, state: &GameState) -> bool {
     if !e.repeatable && state.event_log.iter().any(|ev| ev.event_type == e.id) {
         return false;
     }
+    // Cooldown: an event that fired recently cannot fire again yet.
+    let cooldown = cooldown_years(e.id);
+    if cooldown > 0 {
+        if let Some(last_year) = state
+            .event_log
+            .iter()
+            .rev()
+            .find(|ev| ev.event_type == e.id)
+            .map(|ev| ev.year)
+        {
+            if state.calendar.year.saturating_sub(last_year) < cooldown {
+                return false;
+            }
+        }
+    }
     if let Some(t) = e.exclude_trait {
         if state.character.traits.contains(t) {
             return false;
@@ -912,6 +1353,14 @@ fn is_eligible(e: &GameEvent, state: &GameState) -> bool {
         Some(t) => state.character.traits.contains(t),
         None => true,
     }
+}
+
+fn cooldown_years(event_id: &str) -> u32 {
+    EVENT_COOLDOWN_YEARS
+        .iter()
+        .find(|(id, _)| *id == event_id)
+        .map(|(_, years)| *years)
+        .unwrap_or(0)
 }
 
 fn die(state: &mut GameState, cause: &str) {
@@ -1123,5 +1572,53 @@ mod tests {
                 "seed {seed} survived {guard} years"
             );
         }
+    }
+
+    #[test]
+    fn every_childhood_age_has_a_choice_to_make() {
+        // A child must never hit a year with nothing to decide. Age 1 has a
+        // single first event by design; every later childhood year offers at
+        // least two so the same event cannot dominate.
+        for age in 1..=12u32 {
+            let mut state = GameState::new("Child", "Human", 7);
+            state.character.age_years = age;
+            let eligible = EVENTS.iter().filter(|e| is_eligible(e, &state)).count();
+            let minimum = if age == 1 { 1 } else { 2 };
+            assert!(
+                eligible >= minimum,
+                "age {age} offers only {eligible} events (minimum {minimum}): {:?}",
+                EVENTS
+                    .iter()
+                    .filter(|e| is_eligible(e, &state))
+                    .map(|e| e.id)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn cooldown_blocks_a_recent_repeat_then_expires() {
+        let mut state = GameState::new("Cooldown", "Human", 13);
+        state.character.age_years = 6;
+        let fever = event_by_id("childhood_fever").unwrap();
+        assert!(is_eligible(fever.event, &state));
+
+        apply_choice(&mut state, &fever, 0);
+        assert!(
+            !is_eligible(fever.event, &state),
+            "fever must not fire again in the same year"
+        );
+
+        state.calendar.advance_years(3);
+        assert!(
+            !is_eligible(fever.event, &state),
+            "cooldown is 4 years, 3 is too soon"
+        );
+
+        state.calendar.advance_years(1);
+        assert!(
+            is_eligible(fever.event, &state),
+            "fever is eligible again once the cooldown has passed"
+        );
     }
 }

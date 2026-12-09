@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   both load and save, strict calendar/boolean/missing-row integrity checks.
 - **CI** — `.github/workflows/ci.yml` on Windows + Ubuntu (`rustfmt`, `clippy
   -D warnings`, debug + release `cargo test --workspace`, `Swatinem/rust-cache`).
+- **Childhood depth** — nine new events covering ages 2–12 (sibling, stray dog,
+  winter cough, market errand, bully, woods secret, chores, bard, first wage), so
+  every childhood year after age 1 offers at least two events to choose from,
+  plus `EVENT_COOLDOWN_YEARS` so a repeatable event cannot fire again too soon.
 
 ### Fixed
 
