@@ -4,6 +4,32 @@ All notable changes to the Living Legends workspace are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **`game-core::life`** — data-driven event table (16 events across childhood,
+  adulthood, and old age), `age_one_year`, `apply_choice`, `event_by_id`,
+  `can_choose`, profession updates, non-repeatable milestones, and fatal-choice
+  death handling.
+- **`game-cli`** — playable terminal MVP (`cargo run -p game-cli`) with slot
+  picker on Continue, read-only summary for completed lives, `y/N` delete
+  confirmation, pending-event persistence across quit/resume, and 8 integration
+  tests.
+- **Storage hardening & migration `0002_pending_event_and_index_cleanup`** —
+  `simulation_state.pending_event_id`, dropped redundant indexes,
+  `busy_timeout`, parameterized `VACUUM INTO ?1`, `SaveVersionTooNew` checks on
+  both load and save, strict calendar/boolean/missing-row integrity checks.
+- **CI** — `.github/workflows/ci.yml` on Windows + Ubuntu (`rustfmt`, `clippy
+  -D warnings`, debug + release `cargo test --workspace`, `Swatinem/rust-cache`).
+
+### Fixed
+
+- Composite `(save_id, id)` primary key for `characters` so the same state can
+  be saved to multiple slots; `Character.traits` changed to `BTreeSet<String>`;
+  `RngState::range_i64`/`range_i32` extreme-bound overflow.
+- `GameCalendar::advance_years` saturating `O(1)` arithmetic.
+
 ## [0.1.0] - 2026-12-09
 
 Initial release of the Living Legends persistence layer and simulation core.

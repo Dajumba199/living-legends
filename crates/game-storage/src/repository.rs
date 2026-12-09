@@ -52,11 +52,22 @@ impl<'a> SaveRepository<'a> {
     /// Overwrites the state of an existing save (manual save / autosave) in one
     /// transaction. The save keeps its id; child rows are replaced atomically.
     pub fn save_state(&self, save_id: &Uuid, state: &GameState) -> Result<SaveMetadata> {
-        if !self.save_exists(save_id)? {
-            return Err(StorageError::SaveNotFound(save_id.to_string()));
-        }
         let sid = save_id.to_string();
         let tx = self.conn.unchecked_transaction()?;
+        let version: i64 = tx
+            .query_row(
+                "SELECT save_version FROM saves WHERE id = ?1",
+                [&sid],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| StorageError::SaveNotFound(sid.clone()))?;
+        if version > SAVE_VERSION {
+            return Err(StorageError::SaveVersionTooNew {
+                found: version,
+                supported: SAVE_VERSION,
+            });
+        }
         tx.execute(
             "UPDATE saves SET updated_at = datetime('now'), last_played_at = datetime('now') WHERE id = ?1",
             [&sid],
@@ -75,19 +86,35 @@ impl<'a> SaveRepository<'a> {
     /// Loads the full state for a save. Touches `last_played_at`.
     pub fn load_save(&self, save_id: &Uuid) -> Result<GameState> {
         let sid = save_id.to_string();
-        let state =
-            read_state(self.conn, &sid)?.ok_or_else(|| StorageError::SaveNotFound(sid.clone()))?;
-        self.conn.execute(
+        let tx = self.conn.unchecked_transaction()?;
+        // Reject a save written by a newer build than this one understands.
+        let version: i64 = tx
+            .query_row(
+                "SELECT save_version FROM saves WHERE id = ?1",
+                [&sid],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| StorageError::SaveNotFound(sid.clone()))?;
+        if version > SAVE_VERSION {
+            return Err(StorageError::SaveVersionTooNew {
+                found: version,
+                supported: SAVE_VERSION,
+            });
+        }
+        let state = read_state(&tx, &sid)?;
+        tx.execute(
             "UPDATE saves SET last_played_at = datetime('now') WHERE id = ?1",
             [&sid],
         )?;
+        tx.commit()?;
         Ok(state)
     }
 
     pub fn list_saves(&self) -> Result<Vec<SaveMetadata>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, name, save_version, created_at, updated_at, last_played_at
-             FROM saves ORDER BY last_played_at DESC",
+             FROM saves ORDER BY last_played_at DESC, updated_at DESC, rowid DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
@@ -133,16 +160,17 @@ impl<'a> SaveRepository<'a> {
                 },
             )
             .optional()?;
-        Ok(row.map(
-            |(id, name, ver, created, updated, last_played)| SaveMetadata {
-                id: parse_uuid(&id).expect("uuid stored by this crate"),
+        match row {
+            Some((id, name, ver, created, updated, last_played)) => Ok(Some(SaveMetadata {
+                id: parse_uuid(&id)?,
                 name,
                 save_version: ver,
                 created_at: created,
                 updated_at: updated,
                 last_played_at: last_played,
-            },
-        ))
+            })),
+            None => Ok(None),
+        }
     }
 
     pub fn save_exists(&self, save_id: &Uuid) -> Result<bool> {
@@ -167,6 +195,52 @@ fn parse_uuid(s: &str) -> Result<Uuid> {
     Uuid::parse_str(s).map_err(|_| StorageError::Integrity(format!("bad uuid in db: {s}")))
 }
 
+fn to_u8(v: i64, field: &str) -> Result<u8> {
+    u8::try_from(v).map_err(|_| StorageError::Integrity(format!("{field} out of range: {v}")))
+}
+
+fn to_calendar_month(v: i64, field: &str) -> Result<u8> {
+    let m = to_u8(v, field)?;
+    if !(1..=GameCalendar::MONTHS_PER_YEAR).contains(&m) {
+        return Err(StorageError::Integrity(format!(
+            "{field} out of range: {v}"
+        )));
+    }
+    Ok(m)
+}
+
+fn to_calendar_day(v: i64, field: &str) -> Result<u8> {
+    let d = to_u8(v, field)?;
+    if !(1..=GameCalendar::DAYS_PER_MONTH).contains(&d) {
+        return Err(StorageError::Integrity(format!(
+            "{field} out of range: {v}"
+        )));
+    }
+    Ok(d)
+}
+
+fn to_bool(v: i64, field: &str) -> Result<bool> {
+    match v {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(StorageError::Integrity(format!(
+            "{field} invalid boolean: {v}"
+        ))),
+    }
+}
+
+fn to_i64_nonneg(v: u64, field: &str) -> Result<i64> {
+    i64::try_from(v).map_err(|_| StorageError::Integrity(format!("{field} out of range: {v}")))
+}
+
+fn to_u32(v: i64, field: &str) -> Result<u32> {
+    u32::try_from(v).map_err(|_| StorageError::Integrity(format!("{field} out of range: {v}")))
+}
+
+fn to_u64(v: i64, field: &str) -> Result<u64> {
+    u64::try_from(v).map_err(|_| StorageError::Integrity(format!("{field} out of range: {v}")))
+}
+
 fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Result<()> {
     let c = &state.character;
     let cid = c.id.to_string();
@@ -185,30 +259,44 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
             c.profession,
         ],
     )?;
-    for (k, v) in &c.attributes {
-        tx.execute(
+    {
+        let mut stmt = tx.prepare_cached(
             "INSERT INTO character_attributes (save_id, character_id, key, value) VALUES (?1, ?2, ?3, ?4)",
-            params![save_id, cid, k, v],
         )?;
+        for (k, v) in &c.attributes {
+            stmt.execute(params![save_id, cid, k, v])?;
+        }
     }
-    for (k, v) in &c.skills {
-        tx.execute(
+    {
+        let mut stmt = tx.prepare_cached(
             "INSERT INTO character_skills (save_id, character_id, key, value) VALUES (?1, ?2, ?3, ?4)",
-            params![save_id, cid, k, v],
         )?;
+        for (k, v) in &c.skills {
+            stmt.execute(params![save_id, cid, k, v])?;
+        }
     }
-    for t in &c.traits {
-        tx.execute(
+    {
+        let mut stmt = tx.prepare_cached(
             "INSERT INTO character_traits (save_id, character_id, trait) VALUES (?1, ?2, ?3)",
-            params![save_id, cid, t],
         )?;
+        for t in &c.traits {
+            stmt.execute(params![save_id, cid, t])?;
+        }
     }
-    for item in &c.inventory {
-        tx.execute(
+    {
+        let mut stmt = tx.prepare_cached(
             "INSERT INTO character_inventory (save_id, character_id, item_id, name, quantity)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![save_id, cid, item.item_id, item.name, item.quantity],
         )?;
+        for item in &c.inventory {
+            stmt.execute(params![
+                save_id,
+                cid,
+                item.item_id,
+                item.name,
+                item.quantity
+            ])?;
+        }
     }
     tx.execute(
         "INSERT INTO world_state (save_id, world_name, seed, generation_version)
@@ -221,8 +309,8 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
         ],
     )?;
     tx.execute(
-        "INSERT INTO simulation_state (save_id, calendar_year, calendar_month, calendar_day, rng_state, rng_steps)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO simulation_state (save_id, calendar_year, calendar_month, calendar_day, rng_state, rng_steps, pending_event_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             save_id,
             state.calendar.year,
@@ -230,55 +318,51 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
             state.calendar.day,
             state.rng.state() as i64, // bit-preserving cast
             state.rng.steps() as i64,
+            state.pending_event_id,
         ],
     )?;
-    for ev in &state.event_log {
-        tx.execute(
+    {
+        let mut stmt = tx.prepare_cached(
             "INSERT INTO life_events (save_id, sequence, event_type, title, description, year, month, day)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
+        )?;
+        for ev in &state.event_log {
+            stmt.execute(params![
                 save_id,
-                ev.sequence as i64,
+                to_i64_nonneg(ev.sequence, "life_events.sequence")?,
                 ev.event_type,
                 ev.title,
                 ev.description,
                 ev.year,
                 ev.month,
                 ev.day,
-            ],
-        )?;
+            ])?;
+        }
     }
     Ok(())
 }
 
-fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
-    let cid: Option<String> = conn
+fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
+    let (cid, name, species, age_years, health, gold, is_alive, profession) = conn
         .query_row(
-            "SELECT id FROM characters WHERE save_id = ?1",
+            "SELECT id, name, species, age_years, health, gold, is_alive, profession
+             FROM characters WHERE save_id = ?1 ORDER BY rowid ASC LIMIT 1",
             [save_id],
-            |r| r.get(0),
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, Option<String>>(7)?,
+                ))
+            },
         )
-        .optional()?;
-    let Some(cid) = cid else {
-        return Ok(None);
-    };
-
-    let (name, species, age_years, health, gold, is_alive, profession) = conn.query_row(
-        "SELECT name, species, age_years, health, gold, is_alive, profession
-         FROM characters WHERE save_id = ?1 AND id = ?2",
-        [save_id, &cid],
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, i64>(4)?,
-                r.get::<_, i64>(5)?,
-                r.get::<_, Option<String>>(6)?,
-            ))
-        },
-    )?;
+        .optional()?
+        .ok_or_else(|| StorageError::Integrity(format!("save {save_id} missing character row")))?;
 
     let mut attributes = BTreeMap::new();
     {
@@ -335,32 +419,43 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
         }
     }
 
-    let (world_name, seed, generation_version) = conn.query_row(
-        "SELECT world_name, seed, generation_version FROM world_state WHERE save_id = ?1",
-        [save_id],
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, i64>(2)?,
-            ))
-        },
-    )?;
+    let (world_name, seed, generation_version) = conn
+        .query_row(
+            "SELECT world_name, seed, generation_version FROM world_state WHERE save_id = ?1",
+            [save_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or_else(|| {
+            StorageError::Integrity(format!("save {save_id} missing world_state row"))
+        })?;
 
-    let (cy, cm, cd, rng_state, rng_steps) = conn.query_row(
-        "SELECT calendar_year, calendar_month, calendar_day, rng_state, rng_steps
-         FROM simulation_state WHERE save_id = ?1",
-        [save_id],
-        |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, i64>(4)?,
-            ))
-        },
-    )?;
+    let (cy, cm, cd, rng_state, rng_steps, pending_event_id) = conn
+        .query_row(
+            "SELECT calendar_year, calendar_month, calendar_day, rng_state, rng_steps, pending_event_id
+             FROM simulation_state WHERE save_id = ?1",
+            [save_id],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or_else(|| {
+            StorageError::Integrity(format!("save {save_id} missing simulation_state row"))
+        })?;
 
     let mut event_log = Vec::new();
     {
@@ -381,26 +476,26 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
         })? {
             let (seq, etype, title, description, ey, em, ed) = row?;
             event_log.push(LifeEvent {
-                sequence: seq as u64,
+                sequence: to_u64(seq, "life_events.sequence")?,
                 event_type: etype,
                 title,
                 description,
-                year: ey as u32,
-                month: em as u8,
-                day: ed as u8,
+                year: to_u32(ey, "life_events.year")?,
+                month: to_calendar_month(em, "life_events.month")?,
+                day: to_calendar_day(ed, "life_events.day")?,
             });
         }
     }
 
-    Ok(Some(GameState {
+    Ok(GameState {
         character: Character {
             id: parse_uuid(&cid)?,
             name,
             species,
-            age_years: age_years as u32,
+            age_years: to_u32(age_years, "characters.age_years")?,
             health,
             gold,
-            is_alive: is_alive != 0,
+            is_alive: to_bool(is_alive, "characters.is_alive")?,
             profession,
             attributes,
             skills,
@@ -410,14 +505,15 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<Option<GameState>> {
         world: World {
             name: world_name,
             seed: seed as u64, // bit-preserving cast
-            generation_version: generation_version as u32,
+            generation_version: to_u32(generation_version, "world_state.generation_version")?,
         },
         calendar: GameCalendar {
-            year: cy as u32,
-            month: cm as u8,
-            day: cd as u8,
+            year: to_u32(cy, "simulation_state.calendar_year")?,
+            month: to_calendar_month(cm, "simulation_state.calendar_month")?,
+            day: to_calendar_day(cd, "simulation_state.calendar_day")?,
         },
         rng: RngState::from_parts(rng_state as u64, rng_steps as u64),
         event_log,
-    }))
+        pending_event_id,
+    })
 }

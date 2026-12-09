@@ -10,6 +10,8 @@ pub enum StorageError {
     Migration(String),
     #[error("save not found: {0}")]
     SaveNotFound(String),
+    #[error("save version {found} is newer than this build supports ({supported})")]
+    SaveVersionTooNew { found: i64, supported: i64 },
     #[error("integrity error: {0}")]
     Integrity(String),
 }

@@ -69,3 +69,51 @@ pub trait CloudSaveProvider: Send + Sync {
 pub trait AuthProvider: Send + Sync {
     async fn user_id(&self) -> Result<Option<String>, CloudError>;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cloud_save_and_metadata_roundtrip_serde() {
+        let id = Uuid::new_v4();
+        let save = CloudSave {
+            save_id: id,
+            local_revision: 3,
+            cloud_revision: Some(2),
+            updated_at: "2026-12-09T00:00:00Z".into(),
+            sync_status: SyncStatus::PendingUpload,
+            payload: vec![1, 2, 3, 4],
+        };
+        let json = serde_json::to_string(&save).unwrap();
+        let decoded: CloudSave = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, save);
+
+        let meta = CloudSaveMetadata {
+            save_id: id,
+            revision: 3,
+            updated_at: "2026-12-09T00:00:00Z".into(),
+            content_hash: "abc123".into(),
+        };
+        let meta_json = serde_json::to_string(&meta).unwrap();
+        let meta_decoded: CloudSaveMetadata = serde_json::from_str(&meta_json).unwrap();
+        assert_eq!(meta_decoded, meta);
+    }
+
+    #[test]
+    fn cloud_error_display_messages() {
+        let id = Uuid::nil();
+        assert_eq!(
+            CloudError::AuthenticationRequired.to_string(),
+            "authentication required"
+        );
+        assert_eq!(
+            CloudError::Conflict { local: 2, cloud: 5 }.to_string(),
+            "conflict: local revision 2 vs cloud revision 5"
+        );
+        assert_eq!(
+            CloudError::NotFound(id).to_string(),
+            format!("save not found on cloud: {id}")
+        );
+    }
+}

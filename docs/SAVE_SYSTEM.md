@@ -51,7 +51,9 @@ rusqlite's runtime transaction guard is unnecessary (the source documents this).
 `open_database` configures, on every connection:
 
 - `PRAGMA journal_mode = WAL` — write-ahead logging; crash-safe and
-  reader-friendly.
+  reader-friendly (asserted on open).
+- `PRAGMA busy_timeout = 5000` (5 seconds) — avoids immediate `SQLITE_BUSY`
+  failures on concurrent access.
 - `PRAGMA foreign_keys = ON` — referential integrity (cascade deletes, orphan
   rejection).
 - `PRAGMA synchronous = FULL` — durability is **not** relaxed. A committed save
@@ -92,16 +94,19 @@ state is a single `u64` word (`state`), plus a `steps` counter for diagnostics.
 `deterministic_rng_and_sim_continuation` verifies that loading a save and
 continuing both the loaded and original states for 5000 draws stay byte-identical.
 
-## 6. Save versioning
+## 6. Save versioning & integrity gates
 
 `SAVE_VERSION` (currently `1`) is the on-disk save-format version, defined in
 `repository.rs` and stored in `saves.save_version`. It is bumped when the format
 or schema changes in a way that requires a conversion pass to keep old saves
-readable. The version is written on `create_save` and exposed in `SaveMetadata`
-so a loader can detect and route old saves through an upgrade path. Schema
-versioning (via `schema_migrations`) and save-format versioning (via
-`SAVE_VERSION`) are distinct concerns: the former tracks database shape, the
-latter tracks save payload compatibility.
+readable. Both `load_save` and `save_state` reject saves with
+`save_version > SAVE_VERSION` (`StorageError::SaveVersionTooNew`), and
+`load_save` validates numeric ranges (including calendar month `1..=12`, day
+`1..=30`, boolean `0/1`, and required child rows) returning
+`StorageError::Integrity` on corruption. Schema versioning (via
+`schema_migrations`) and save-format versioning (via `SAVE_VERSION`) are
+distinct concerns: the former tracks database shape, the latter tracks save
+payload compatibility.
 
 ## 7. Backup and recovery
 
@@ -110,9 +115,7 @@ Backups use SQLite's `VACUUM INTO` (`game-storage/src/backup.rs`, re-exported as
 the database is open, including in WAL mode.
 
 - The destination file must not already exist.
-- The path is quoted defensively (single quotes escaped) before being embedded
-  in the `VACUUM INTO` statement; `VACUUM INTO` takes a literal filename, not a
-  bind parameter.
+- The path is passed as a bound parameter (`VACUUM INTO ?1`) via `Connection::execute`.
 - The backup is a fully independent, migrated database: the test
   `backup_roundtrip` opens the backup with `open_database` and loads the save,
   asserting it equals the original state.
@@ -128,7 +131,6 @@ world/simulation state, and life events. It returns `true` if the save existed,
 `false` otherwise.
 
 The storage layer performs **no confirmation** — that is an application-layer
-concern. The UI/game layer must confirm with the player (the action is
-irreversible and wipes the whole slot, including the life-event history) before
+concern. The CLI (`game-cli`) prompts for explicit `y/N` confirmation before
 invoking `delete_save`. The cascade itself guarantees no orphan rows are left
 behind (asserted by `delete_save_removes_all_rows`).
