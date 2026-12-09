@@ -101,6 +101,15 @@ const EVENT_COOLDOWN_YEARS: &[(&str, u32)] = &[
     ("reflection", 5),
 ];
 
+/// Names drawn when a life gains a spouse or a child. The index comes from
+/// `state.rng`, so the same seed still produces the same family.
+const SPOUSE_NAMES: &[&str] = &[
+    "Aster", "Bram", "Cael", "Dara", "Edda", "Fen", "Gale", "Hale", "Ines", "Jori",
+];
+const CHILD_NAMES: &[&str] = &[
+    "Rowan", "Wren", "Aldo", "Mira", "Tam", "Lin", "Osric", "Sera", "Fael", "Nim",
+];
+
 /// The event table, spread across childhood, adulthood and old age.
 static EVENTS: &[GameEvent] = &[
     // ---- Childhood ----
@@ -984,6 +993,51 @@ static EVENTS: &[GameEvent] = &[
     },
     // ---- Adulthood: reachable only with something bought ----
     GameEvent {
+        id: "first_child",
+        title: "A Child Is Born",
+        text: "The household grows by one small, loud person.",
+        min_age: 20,
+        max_age: 45,
+        require_trait: Some("Married"),
+        exclude_trait: None,
+        repeatable: true,
+        choices: &[
+            choice(
+                "Raise the child yourself",
+                o(
+                    -10,
+                    -2,
+                    &[("charm", 1)],
+                    &["Nurturing"],
+                    &[],
+                    Some("You raised the child at your own table."),
+                ),
+            ),
+            choice(
+                "Let the household help",
+                o(
+                    -5,
+                    0,
+                    &[],
+                    &[],
+                    &[],
+                    Some("The household carried the child alongside you."),
+                ),
+            ),
+            choice(
+                "Keep working, see them at night",
+                o(
+                    0,
+                    -1,
+                    &[("craft", 1)],
+                    &[],
+                    &[],
+                    Some("You worked, and the child grew anyway."),
+                ),
+            ),
+        ],
+    },
+    GameEvent {
         id: "mounted_courier",
         title: "The Northern Road",
         text: "A rider is wanted to carry letters north. Only someone with a horse can take it.",
@@ -1333,6 +1387,7 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
         .clamp(0, 100);
 
     apply_annual_economy(state);
+    crate::dynasty::age_heirs(state);
 
     if state.character.health <= 0 {
         die(state, "illness");
@@ -1369,6 +1424,17 @@ pub fn apply_choice(state: &mut GameState, event: &PendingEvent, choice: usize) 
     state.pending_event_id = None;
     let ch = &event.event.choices[choice];
     apply_outcome(state, &ch.outcome);
+
+    // A marriage gives the spouse a name; a birth gives the family a child.
+    if state.character.spouse.is_none() && state.character.traits.contains("Married") {
+        let index = state.rng.range_i32(0, SPOUSE_NAMES.len() as i32 - 1) as usize;
+        crate::dynasty::marry(state, SPOUSE_NAMES[index]);
+    }
+    if event.event.id == "first_child" {
+        let index = state.rng.range_i32(0, CHILD_NAMES.len() as i32 - 1) as usize;
+        crate::dynasty::add_heir(state, CHILD_NAMES[index], 0);
+    }
+
     let description = ch.outcome.log.unwrap_or(ch.label);
     record_event(state, event.event.id, event.event.title, description);
     if state.character.health <= 0 {

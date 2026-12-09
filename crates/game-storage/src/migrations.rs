@@ -19,6 +19,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_pending_event_and_index_cleanup",
         include_str!("../migrations/0002_pending_event_and_index_cleanup.sql"),
     ),
+    (
+        "0003_dynasty",
+        include_str!("../migrations/0003_dynasty.sql"),
+    ),
 ];
 
 pub fn run(conn: &Connection) -> Result<()> {

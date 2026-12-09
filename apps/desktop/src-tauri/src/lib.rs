@@ -263,6 +263,19 @@ impl<'a> DesktopService<'a> {
         })
     }
 
+    pub fn succeed_life(&self, save_id: &str) -> Result<SessionSnapshot, String> {
+        let id = Uuid::parse_str(save_id).map_err(|e| format!("Invalid save id: {e}"))?;
+        let repo = SaveRepository::new(self.conn);
+        let meta = repo
+            .metadata(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("Save not found: {save_id}"))?;
+        let mut state = repo.load_save(&id).map_err(|e| e.to_string())?;
+        game_core::succeed(&mut state).ok_or_else(|| "no heir".to_string())?;
+        repo.save_state(&id, &state).map_err(|e| e.to_string())?;
+        Ok(build_snapshot(meta.id, meta.name, state))
+    }
+
     pub fn delete_life(&self, save_id: &str) -> Result<bool, String> {
         let id = Uuid::parse_str(save_id).map_err(|e| format!("Invalid save id: {e}"))?;
         let repo = SaveRepository::new(self.conn);
@@ -449,6 +462,12 @@ fn buy_item(
 }
 
 #[tauri::command]
+fn succeed_life(state: State<'_, AppState>, save_id: String) -> Result<SessionSnapshot, String> {
+    let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
+    DesktopService::new(&conn).succeed_life(&save_id)
+}
+
+#[tauri::command]
 fn delete_life(state: State<'_, AppState>, save_id: String) -> Result<bool, String> {
     let conn = state.conn.lock().map_err(|_| "Database lock poisoned")?;
     DesktopService::new(&conn).delete_life(&save_id)
@@ -480,6 +499,7 @@ pub fn run() {
             shop_catalog,
             buy_item,
             delete_life,
+            succeed_life,
             backup_saves,
         ])
         .run(tauri::generate_context!())

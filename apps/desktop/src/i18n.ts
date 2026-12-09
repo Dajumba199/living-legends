@@ -139,6 +139,19 @@ const strings = {
   errDead: { en: "This life has ended.", id: "Hidup ini sudah berakhir." },
   errUnknownItem: { en: "That item is not for sale.", id: "Barang itu tidak dijual." },
   errGeneric: { en: "The merchant refuses.", id: "Pedagang menolak." },
+  // family and succession
+  family: { en: "Family", id: "Keluarga" },
+  spouseLabel: { en: "Spouse", id: "Pasangan" },
+  childrenLabel: { en: "Children", id: "Anak" },
+  childLine: { en: "{name}, {age}", id: "{name}, {age} th" },
+  successionTitle: { en: "The line can continue", id: "Garis keturunan bisa berlanjut" },
+  successionHint: {
+    en: "This life has ended. An heir may take up the family name.",
+    id: "Hidup ini berakhir. Seorang ahli waris bisa melanjutkan nama keluarga.",
+  },
+  continueAs: { en: "Continue as {name}", id: "Lanjutkan sebagai {name}" },
+  noHeir: { en: "No heir to carry the name.", id: "Tidak ada ahli waris." },
+  successionFailed: { en: "No heir could take up the name.", id: "Tidak ada ahli waris yang bisa melanjutkan." },
 } satisfies Record<string, Entry>;
 
 /** Market goods: canonical id → name and effect line per language. */

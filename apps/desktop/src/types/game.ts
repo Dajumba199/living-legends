@@ -21,6 +21,12 @@ export interface InventoryItem {
   quantity: number;
 }
 
+export interface Heir {
+  name: string;
+  age_years: number;
+  traits: string[];
+}
+
 export interface Character {
   id: string;
   name: string;
@@ -34,6 +40,8 @@ export interface Character {
   skills: Record<string, number>;
   traits: string[];
   inventory: InventoryItem[];
+  spouse: string | null;
+  children: Heir[];
 }
 
 export interface World {

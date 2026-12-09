@@ -73,6 +73,13 @@ export async function buyItem(saveId: string, itemId: string): Promise<TurnResul
   return previewStore.buyItem(saveId, itemId);
 }
 
+export async function succeedLife(saveId: string): Promise<SessionSnapshot> {
+  if (isTauri()) {
+    return invoke<SessionSnapshot>("succeed_life", { saveId });
+  }
+  return previewStore.succeedLife(saveId);
+}
+
 export async function deleteLife(saveId: string): Promise<boolean> {
   if (isTauri()) {
     return invoke<boolean>("delete_life", { saveId });
@@ -470,6 +477,8 @@ const previewStore = {
         skills: {},
         traits: [],
         inventory: [],
+        spouse: null,
+        children: [],
       },
       world: { name: "Living Legends", seed: chosenSeed, generation_version: 1 },
       calendar: { year: 0, month: 1, day: 1 },
@@ -703,6 +712,24 @@ const previewStore = {
       new_profession: null,
     };
     return { snapshot: makeSnapshot(entry), delta };
+  },
+  succeedLife(saveId: string): SessionSnapshot {
+    const map = loadPreviewMap();
+    const entry = map[saveId];
+    if (!entry) throw new Error(`Save not found: ${saveId}`);
+    const s = entry.state;
+    const heir = s.character.children[0];
+    if (!heir) throw new Error("no heir");
+    s.character.children = s.character.children.slice(1);
+    s.character.name = heir.name;
+    s.character.age_years = heir.age_years;
+    s.character.gold = Math.floor(s.character.gold / 2);
+    s.character.is_alive = true;
+    s.character.health = 100;
+    s.pending_event_id = null;
+    syncMeta(entry);
+    savePreviewMap(map);
+    return makeSnapshot(entry);
   },
   deleteLife(saveId: string): boolean {
     const map = loadPreviewMap();

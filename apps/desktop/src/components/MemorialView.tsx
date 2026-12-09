@@ -7,12 +7,14 @@ interface MemorialViewProps {
   state: GameState;
   onReturnToHall: () => void;
   onNewLife: () => void;
+  onSucceed: () => void;
 }
 
 export const MemorialView: React.FC<MemorialViewProps> = ({
   state,
   onReturnToHall,
   onNewLife,
+  onSucceed,
 }) => {
   const { character, event_log } = state;
   const deathEntry = [...event_log].reverse().find((e) => e.event_type === "death");
@@ -52,6 +54,20 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
             <div className="memorial-stat-label">{t("chronicleEntries")}</div>
             <div className="memorial-stat-val">{event_log.length}</div>
           </div>
+        </div>
+
+        <div className="succession">
+          <h2 className="dossier-section-label">{t("successionTitle")}</h2>
+          <p className="empty-note">
+            {character.children.length > 0 ? t("successionHint") : t("noHeir")}
+          </p>
+          {character.children.length > 0 && (
+            <div className="hall-actions" style={{ justifyContent: "flex-start" }}>
+              <button type="button" className="btn btn-primary" onClick={onSucceed}>
+                {t("continueAs", { name: character.children[0].name })}
+              </button>
+            </div>
+          )}
         </div>
 
         {(character.traits.length > 0 || skills.length > 0) && (

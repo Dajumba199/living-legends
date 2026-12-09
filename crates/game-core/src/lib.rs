@@ -6,6 +6,7 @@
 
 pub mod calendar;
 pub mod character;
+pub mod dynasty;
 pub mod life;
 pub mod rng;
 pub mod shop;
@@ -13,7 +14,8 @@ pub mod state;
 pub mod world;
 
 pub use calendar::GameCalendar;
-pub use character::{Character, InventoryItem};
+pub use character::{Character, Heir, InventoryItem};
+pub use dynasty::{add_heir, age_heirs, marry, succeed};
 pub use life::{
     age_one_year, apply_annual_economy, apply_choice, can_choose, event_by_id, Choice, GameEvent,
     Outcome, PendingEvent,

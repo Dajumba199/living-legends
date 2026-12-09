@@ -1053,6 +1053,19 @@ body {
   font-weight: 600;
 }
 
+.succession {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 1px solid var(--rule-strong);
+  background: rgba(158, 59, 44, 0.045);
+}
+
+.succession .empty-note {
+  margin: 0;
+}
+
 /* ---------------------------------------------------------------- modal */
 
 .modal-backdrop {

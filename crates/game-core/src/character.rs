@@ -13,6 +13,15 @@ pub struct InventoryItem {
     pub quantity: i64,
 }
 
+/// A child of the current character. Heirs are kept deliberately small: they
+/// only need to carry a name, an age and what they picked up from a parent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Heir {
+    pub name: String,
+    pub age_years: u32,
+    pub traits: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Character {
     pub id: Uuid,
@@ -27,6 +36,12 @@ pub struct Character {
     pub skills: BTreeMap<String, i64>,
     pub traits: BTreeSet<String>,
     pub inventory: Vec<InventoryItem>,
+    /// Name of the spouse, once married. Absent for the unmarried.
+    #[serde(default)]
+    pub spouse: Option<String>,
+    /// Children, eldest first by `age_years`.
+    #[serde(default)]
+    pub children: Vec<Heir>,
 }
 
 impl Character {
@@ -44,6 +59,8 @@ impl Character {
             skills: BTreeMap::new(),
             traits: BTreeSet::new(),
             inventory: Vec::new(),
+            spouse: None,
+            children: Vec::new(),
         }
     }
 }

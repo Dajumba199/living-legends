@@ -571,3 +571,39 @@ fn list_save_summaries_returns_character_preview() {
     assert_eq!(summaries[1].profession.as_deref(), Some("Merchant"));
     assert!(summaries[1].is_alive);
 }
+
+#[test]
+fn spouse_and_heirs_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_database(&dir.path().join("dynasty.db")).unwrap();
+    let repo = SaveRepository::new(&conn);
+
+    let mut state = make_state(31);
+    state.character.spouse = Some("Aster".to_string());
+    state.character.children = vec![
+        game_core::Heir {
+            name: "Rowan".to_string(),
+            age_years: 12,
+            traits: vec!["Brave".to_string()],
+        },
+        game_core::Heir {
+            name: "Wren".to_string(),
+            age_years: 4,
+            traits: vec![],
+        },
+    ];
+
+    let meta = repo.create_save("Hero (Human)", &state).unwrap();
+    let id = meta.id;
+    let loaded = repo.load_save(&id).unwrap();
+
+    assert_eq!(loaded.character.spouse.as_deref(), Some("Aster"));
+    assert_eq!(loaded.character.children.len(), 2);
+    assert_eq!(loaded.character.children[0].name, "Rowan");
+    assert_eq!(loaded.character.children[0].age_years, 12);
+    assert_eq!(
+        loaded.character.children[0].traits,
+        vec!["Brave".to_string()]
+    );
+    assert_eq!(loaded.character.children[1].name, "Wren");
+}
