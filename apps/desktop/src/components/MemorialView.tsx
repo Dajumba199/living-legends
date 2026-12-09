@@ -1,5 +1,6 @@
 import React from "react";
 import type { GameState } from "../types/game";
+import { professionLabel, speciesLabel, t } from "../i18n";
 import { ArrowLeftIcon, MemorialIcon, PlusIcon } from "./Icons";
 
 interface MemorialViewProps {
@@ -26,26 +27,29 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
           </div>
           <h1 className="memorial-title">{character.name}</h1>
           <p className="memorial-sub">
-            {character.species} · Lived {character.age_years} years
+            {t("livedYears", {
+              species: speciesLabel(character.species),
+              years: character.age_years,
+            })}
             {deathEntry ? ` · ${deathEntry.description}` : ""}
           </p>
         </header>
 
         <div className="memorial-stats tabular">
           <div className="memorial-stat">
-            <div className="memorial-stat-label">Final Wealth</div>
-            <div className="memorial-stat-val">{character.gold} Gold</div>
+            <div className="memorial-stat-label">{t("finalWealth")}</div>
+            <div className="memorial-stat-val">{t("gold", { gold: character.gold })}</div>
           </div>
           <div className="memorial-stat">
-            <div className="memorial-stat-label">Profession</div>
-            <div className="memorial-stat-val">{character.profession ?? "None"}</div>
+            <div className="memorial-stat-label">{t("profession")}</div>
+            <div className="memorial-stat-val">{character.profession ? professionLabel(character.profession) : t("none")}</div>
           </div>
           <div className="memorial-stat">
-            <div className="memorial-stat-label">Traits Earned</div>
+            <div className="memorial-stat-label">{t("traitsEarned")}</div>
             <div className="memorial-stat-val">{character.traits.length}</div>
           </div>
           <div className="memorial-stat">
-            <div className="memorial-stat-label">Chronicle Entries</div>
+            <div className="memorial-stat-label">{t("chronicleEntries")}</div>
             <div className="memorial-stat-val">{event_log.length}</div>
           </div>
         </div>
@@ -54,7 +58,7 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
           <div style={{ display: "grid", gap: "16px" }}>
             {character.traits.length > 0 && (
               <div>
-                <h2 className="dossier-section-label">Defining Traits</h2>
+                <h2 className="dossier-section-label">{t("definingTraits")}</h2>
                 <div className="dossier-tags">
                   {character.traits.map((t) => (
                     <span key={t} className="tag">
@@ -66,7 +70,7 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
             )}
             {skills.length > 0 && (
               <div>
-                <h2 className="dossier-section-label">Mastered Skills</h2>
+                <h2 className="dossier-section-label">{t("masteredSkills")}</h2>
                 <div className="dossier-tags">
                   {skills.map(([k, v]) => (
                     <span key={k} className="tag tabular" style={{ textTransform: "capitalize" }}>
@@ -80,7 +84,7 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
         )}
 
         <div>
-          <h2 className="dossier-section-label">Full Life Chronicle</h2>
+          <h2 className="dossier-section-label">{t("fullChronicle")}</h2>
           <div className="chronicle-list" style={{ maxHeight: "340px" }}>
             {event_log.map((ev) => (
               <div key={ev.sequence} className="chronicle-item">
@@ -97,11 +101,11 @@ export const MemorialView: React.FC<MemorialViewProps> = ({
         <div className="hall-actions" style={{ justifyContent: "space-between" }}>
           <button type="button" className="btn btn-secondary" onClick={onReturnToHall}>
             <ArrowLeftIcon size={16} />
-            Return to Save Hall
+            {t("returnToHall")}
           </button>
           <button type="button" className="btn btn-primary" onClick={onNewLife}>
             <PlusIcon size={16} />
-            Begin a New Life
+            {t("newLife")}
           </button>
         </div>
       </article>

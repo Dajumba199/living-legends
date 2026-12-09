@@ -142,6 +142,42 @@ body {
   background: rgba(236, 223, 198, 0.08);
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid rgba(236, 223, 198, 0.18);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.lang-switch button {
+  appearance: none;
+  padding: 4px 10px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  color: #a89880;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition:
+    color 140ms linear,
+    background 140ms linear;
+}
+
+.lang-switch button + button {
+  border-left: 1px solid rgba(236, 223, 198, 0.14);
+}
+
+.lang-switch button:hover {
+  color: #e6d7ba;
+}
+
+.lang-switch button.on {
+  color: #f4e9d3;
+  background: rgba(236, 223, 198, 0.16);
+}
+
 /* --------------------------------------------------------------- paper */
 
 .panel {

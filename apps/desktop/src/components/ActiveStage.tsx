@@ -1,5 +1,6 @@
 import React from "react";
 import type { EventView, GameCalendar, TurnDelta } from "../types/game";
+import { professionLabel, t } from "../i18n";
 import { HourglassIcon } from "./Icons";
 
 interface ActiveStageProps {
@@ -25,10 +26,10 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
     <section className="panel stage-panel" aria-label="Active Stage">
       <div className="stage-header">
         <span className="stage-year tabular">
-          Year {calendar.year} · Age {age}
+          {t("stageYearLine", { year: calendar.year, age })}
         </span>
         <span className="stage-calendar tabular">
-          Month {calendar.month}, Day {calendar.day}
+          {t("stageCalendar", { month: calendar.month, day: calendar.day })}
         </span>
       </div>
 
@@ -56,7 +57,9 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
                   </span>
                   {cost > 0 && (
                     <span className={`choice-cost tabular ${ch.affordable ? "" : "unaffordable"}`}>
-                      {ch.affordable ? `-${cost} Gold` : `Requires ${cost} Gold`}
+                      {ch.affordable
+                        ? t("cost", { cost })
+                        : t("requires", { cost })}
                     </span>
                   )}
                 </button>
@@ -68,12 +71,10 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
         <div className="quiet-stage">
           <div>
             <h1 className="event-title">
-              {age === 0 ? "Your Story Awaits" : `Year ${calendar.year} Passes`}
+              {age === 0 ? t("storyAwaits") : t("yearPasses", { year: calendar.year })}
             </h1>
             <p className="event-prose">
-              {age === 0
-                ? "Step forward into your first year. Each passing year brings new trials, trades, and turning points."
-                : "No fateful crossroads remain unresolved. Advance another year to see what fortune brings."}
+              {age === 0 ? t("storyAwaitsProse") : t("yearPassesProse")}
             </p>
           </div>
 
@@ -92,11 +93,13 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
                 </span>
               )}
               {lastDelta.new_profession && (
-                <span className="delta-chip gold">Profession: {lastDelta.new_profession}</span>
+                <span className="delta-chip gold">
+                  {t("professionDelta", { name: professionLabel(lastDelta.new_profession) })}
+                </span>
               )}
-              {lastDelta.new_traits.map((t) => (
-                <span key={t} className="delta-chip pos">
-                  +{t}
+              {lastDelta.new_traits.map((trait) => (
+                <span key={trait} className="delta-chip pos">
+                  +{trait}
                 </span>
               ))}
               {lastDelta.skill_deltas.map((s) => (
@@ -115,7 +118,7 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
               disabled={busy}
             >
               <HourglassIcon size={17} />
-              {busy ? "Advancing..." : "Age One Year"}
+              {busy ? t("advancing") : t("ageOneYear")}
             </button>
           </div>
         </div>
@@ -123,11 +126,9 @@ export const ActiveStage: React.FC<ActiveStageProps> = ({
 
       <div className="stage-footer">
         <span className="shortcut-hint">
-          {pendingEvent
-            ? "Press 1-3 to choose an option"
-            : "Press Enter or Space to age one year"}
+          {pendingEvent ? t("hintChoose") : t("hintAdvance")}
         </span>
-        <span className="shortcut-hint">Autosaved after every turn</span>
+        <span className="shortcut-hint">{t("autosaved")}</span>
       </div>
     </section>
   );

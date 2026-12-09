@@ -15,6 +15,7 @@ import { ArrowLeftIcon, CheckIcon } from "./components/Icons";
 import { MemorialView } from "./components/MemorialView";
 import { NewLifeModal } from "./components/NewLifeModal";
 import { SaveHall } from "./components/SaveHall";
+import { getLang, setLang, t, type Lang } from "./i18n";
 import type { SaveSlotSummary, SessionSnapshot, TurnDelta } from "./types/game";
 
 interface ToastState {
@@ -29,6 +30,12 @@ export const App: React.FC = () => {
   const [showNewModal, setShowNewModal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [lang, setLangState] = useState<Lang>(getLang());
+
+  const changeLanguage = useCallback((next: Lang) => {
+    setLang(next);
+    setLangState(next);
+  }, []);
 
   const notify = useCallback((message: string, isError = false) => {
     setToast({ message, isError });
@@ -119,7 +126,7 @@ export const App: React.FC = () => {
     try {
       await deleteLife(saveId);
       await refreshSaves();
-      notify("Chronicle deleted.");
+      notify(t("chronicleDeleted"));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -131,7 +138,7 @@ export const App: React.FC = () => {
     setBusy(true);
     try {
       const path = await backupSaves();
-      notify(`Backup written to ${path}`);
+      notify(t("backupWritten", { path }));
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -193,17 +200,36 @@ export const App: React.FC = () => {
               onClick={() => void handleReturnToHall()}
             >
               <ArrowLeftIcon size={15} />
-              Save Hall
+              {t("saveHall")}
             </button>
           )}
           <span className="topbar-brand">Living Legends</span>
         </div>
 
         <div className="topbar-meta">
+          <div className="lang-switch" role="group" aria-label={t("language")}>
+            <button
+              type="button"
+              className={lang === "en" ? "on" : ""}
+              aria-pressed={lang === "en"}
+              onClick={() => changeLanguage("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={lang === "id" ? "on" : ""}
+              aria-pressed={lang === "id"}
+              onClick={() => changeLanguage("id")}
+            >
+              ID
+            </button>
+          </div>
+
           {session && (
             <span className="save-badge tabular">
               <CheckIcon size={13} />
-              Seed {session.state.world.seed}
+              {t("seed", { seed: session.state.world.seed })}
             </span>
           )}
         </div>

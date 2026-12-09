@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { speciesLabel, t } from "../i18n";
 import { SpeciesCrest } from "./Icons";
 
 interface NewLifeModalProps {
@@ -51,18 +52,18 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
     const trimmedName = name.trim();
     const chosenSpecies = (customMode ? customSpecies : species).trim();
     if (!trimmedName) {
-      setError("Please enter a character name.");
+      setError(t("errName"));
       return;
     }
     if (!chosenSpecies) {
-      setError("Please choose or enter a species.");
+      setError(t("errSpecies"));
       return;
     }
     let parsedSeed: number | undefined;
     if (showSeed && seedText.trim()) {
       const n = Number(seedText.trim());
       if (!Number.isSafeInteger(n) || n < 0) {
-        setError("World seed must be a non-negative integer.");
+        setError(t("errSeed"));
         return;
       }
       parsedSeed = n;
@@ -80,19 +81,19 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
     >
       <form className="modal-card" onSubmit={handleSubmit}>
         <h2 id="new-life-title" className="modal-title">
-          Begin a New Life
+          {t("newLife")}
         </h2>
 
         <div className="field-group">
           <label htmlFor="character-name" className="field-label">
-            Character Name
+            {t("nameLabel")}
           </label>
           <div className="input-row">
             <input
               id="character-name"
               type="text"
               className="text-input"
-              placeholder="e.g. Alaric"
+              placeholder={t("namePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
@@ -103,21 +104,21 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
               className="btn btn-secondary"
               onClick={handleRandomName}
             >
-              Random
+              {t("random")}
             </button>
           </div>
         </div>
 
         <div className="field-group">
           <div className="section-header">
-            <span className="field-label">Species</span>
+            <span className="field-label">{t("species")}</span>
             <button
               type="button"
               className="btn btn-ghost"
               style={{ padding: "4px 10px", fontSize: "12px" }}
               onClick={() => setCustomMode((v) => !v)}
             >
-              {customMode ? "Use Presets" : "Custom Species"}
+              {customMode ? t("usePresets") : t("customSpecies")}
             </button>
           </div>
 
@@ -125,13 +126,13 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
             <input
               type="text"
               className="text-input"
-              placeholder="e.g. Dragonborn"
+              placeholder={t("customSpeciesPlaceholder")}
               value={customSpecies}
               onChange={(e) => setCustomSpecies(e.target.value)}
               maxLength={32}
             />
           ) : (
-            <div className="species-grid" role="radiogroup" aria-label="Species">
+            <div className="species-grid" role="radiogroup" aria-label={t("species")}>
               {PRESET_SPECIES.map((item) => {
                 const selected = species === item;
                 return (
@@ -144,7 +145,7 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
                     onClick={() => setSpecies(item)}
                   >
                     <SpeciesCrest species={item} size={22} />
-                    <span>{item}</span>
+                    <span>{speciesLabel(item)}</span>
                   </button>
                 );
               })}
@@ -159,14 +160,14 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
             style={{ alignSelf: "flex-start", padding: "4px 10px", fontSize: "12px" }}
             onClick={() => setShowSeed((v) => !v)}
           >
-            {showSeed ? "Hide World Seed" : "Specify World Seed (Optional)"}
+            {showSeed ? t("hideSeed") : t("specifySeed")}
           </button>
           {showSeed && (
             <input
               type="text"
               inputMode="numeric"
               className="text-input tabular"
-              placeholder="Leave blank for random seed"
+              placeholder={t("seedPlaceholder")}
               value={seedText}
               onChange={(e) => setSeedText(e.target.value)}
             />
@@ -174,15 +175,15 @@ export const NewLifeModal: React.FC<NewLifeModalProps> = ({
         </div>
 
         {error && (
-          <p style={{ margin: 0, fontSize: "13px", color: "#f3b5b5" }}>{error}</p>
+          <p style={{ margin: 0, fontSize: "13px", color: "var(--wax)" }}>{error}</p>
         )}
 
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
-            Cancel
+            {t("cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Creating..." : "Start Chronicle"}
+            {busy ? t("creating") : t("startChronicle")}
           </button>
         </div>
       </form>
