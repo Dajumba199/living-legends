@@ -1,11 +1,19 @@
 //! Gameplay rules: a data-driven event table and the year tick.
 //!
-//! Pure functions over `&mut GameState` — no I/O, no async, no printing, and no
-//! randomness except through `state.rng`. Same seed + same choices = same life,
-//! byte for byte.
+//! Pure functions over `&mut GameState` — no I/O, no async, no printing, and
+//! no randomness except through `state.rng`. Same seed + same choices = same
+//! life, byte for byte — dice rolls included.
+//!
+//! D&D layer: a [`Choice`] may carry a [`Check`]. When it does, resolving the
+//! choice rolls d20 + ability modifier against the DC and applies the success
+//! or failure [`Outcome`] instead of the fixed one. Outcomes award XP, and
+//! crossing a threshold levels the character up.
 
 use serde::Serialize;
 
+use crate::ability::Ability;
+use crate::class::Class;
+use crate::dice::Check;
 use crate::state::{GameState, LifeEvent};
 
 /// A deterministic outcome applied when a choice is taken.
@@ -17,6 +25,10 @@ pub struct Outcome {
     pub add_traits: &'static [&'static str],
     pub remove_traits: &'static [&'static str],
     pub set_profession: Option<&'static str>,
+    /// Award (or dock) experience. Crossing a threshold raises the level.
+    pub xp_delta: i64,
+    /// Set the adventuring class, once a calling has been taken up.
+    pub set_class: Option<Class>,
     /// Optional line appended to the event log when this choice is taken.
     pub log: Option<&'static str>,
 }
@@ -26,12 +38,32 @@ impl Outcome {
         self.set_profession = Some(profession);
         self
     }
+
+    pub const fn with_xp(mut self, xp: i64) -> Self {
+        self.xp_delta = xp;
+        self
+    }
+
+    pub const fn with_class(mut self, class: Class) -> Self {
+        self.set_class = Some(class);
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Choice {
     pub label: &'static str,
+    /// The fixed outcome when the choice has no check. For a checked choice
+    /// this stays as the *worst case* (lowest gold delta) so affordability
+    /// checks and cost displays stay honest; resolution uses the rolled
+    /// success/failure outcomes instead.
     pub outcome: Outcome,
+    /// Some(check) → roll d20 + ability modifier vs DC on resolution.
+    pub check: Option<Check>,
+    /// Outcome applied when the check succeeds. Falls back to `outcome`.
+    pub success: Option<Outcome>,
+    /// Outcome applied when the check fails. Falls back to `outcome`.
+    pub failure: Option<Outcome>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -72,12 +104,43 @@ const fn o(
         add_traits,
         remove_traits,
         set_profession: None,
+        xp_delta: 0,
+        set_class: None,
         log,
     }
 }
 
 const fn choice(label: &'static str, outcome: Outcome) -> Choice {
-    Choice { label, outcome }
+    Choice {
+        label,
+        outcome,
+        check: None,
+        success: None,
+        failure: None,
+    }
+}
+
+/// A choice resolved by an ability check: roll d20 + modifier vs DC, then
+/// apply `success` or `failure`. `outcome` is set to the worst case of the
+/// two so gold-affordability checks stay conservative.
+const fn checked_choice(
+    label: &'static str,
+    check: Check,
+    success: Outcome,
+    failure: Outcome,
+) -> Choice {
+    let worst = if failure.gold_delta < success.gold_delta {
+        failure
+    } else {
+        success
+    };
+    Choice {
+        label,
+        outcome: worst,
+        check: Some(check),
+        success: Some(success),
+        failure: Some(failure),
+    }
 }
 
 /// Minimum years between two occurrences of the same event id (0 = no limit).
@@ -314,8 +377,9 @@ static EVENTS: &[GameEvent] = &[
                     Some("You came home with the exact change and a lesson in numbers."),
                 ),
             ),
-            choice(
+            checked_choice(
                 "Pocket a coin for yourself",
+                Check::new(Ability::Dex, 10),
                 o(
                     3,
                     0,
@@ -323,7 +387,17 @@ static EVENTS: &[GameEvent] = &[
                     &["Sneaky"],
                     &[],
                     Some("Nobody counted the coins that day."),
-                ),
+                )
+                .with_xp(15),
+                o(
+                    -2,
+                    0,
+                    &[],
+                    &[],
+                    &[],
+                    Some("The merchant caught your wrist and took his coin back."),
+                )
+                .with_xp(5),
             ),
             choice(
                 "Ask the merchant a hundred questions",
@@ -348,16 +422,27 @@ static EVENTS: &[GameEvent] = &[
         exclude_trait: None,
         repeatable: true,
         choices: &[
-            choice(
+            checked_choice(
                 "Stand your ground",
+                Check::new(Ability::Str, 12),
                 o(
                     0,
-                    -4,
+                    0,
                     &[("combat", 2)],
                     &["Brave"],
                     &[],
+                    Some("You held your ground and the bully backed down."),
+                )
+                .with_xp(30),
+                o(
+                    0,
+                    -8,
+                    &[("combat", 1)],
+                    &[],
+                    &[],
                     Some("You took the beating and kept your feet."),
-                ),
+                )
+                .with_xp(10),
             ),
             choice(
                 "Tell the elders",
@@ -393,16 +478,27 @@ static EVENTS: &[GameEvent] = &[
         exclude_trait: None,
         repeatable: false,
         choices: &[
-            choice(
+            checked_choice(
                 "Follow the tracks",
+                Check::new(Ability::Wis, 12),
                 o(
                     0,
-                    -2,
+                    0,
                     &[("mobility", 2)],
                     &["Curious"],
                     &[],
                     Some("You found an old shrine the village had forgotten."),
-                ),
+                )
+                .with_xp(25),
+                o(
+                    0,
+                    -4,
+                    &[("mobility", 1)],
+                    &["Curious"],
+                    &[],
+                    Some("You lost the trail and came home scratched by brambles."),
+                )
+                .with_xp(10),
             ),
             choice(
                 "Mark the spot and go home",
@@ -505,8 +601,9 @@ static EVENTS: &[GameEvent] = &[
                     Some("He left you a lute and three chords to practise."),
                 ),
             ),
-            choice(
+            checked_choice(
                 "Lift his purse while he plays",
+                Check::new(Ability::Dex, 14),
                 o(
                     6,
                     -1,
@@ -514,7 +611,17 @@ static EVENTS: &[GameEvent] = &[
                     &["Sneaky"],
                     &[],
                     Some("The purse was light, but the lesson was not."),
-                ),
+                )
+                .with_xp(25),
+                o(
+                    0,
+                    -3,
+                    &[],
+                    &[],
+                    &[],
+                    Some("A guard's hand landed on your shoulder; you talked your way free."),
+                )
+                .with_xp(5),
             ),
         ],
     },
@@ -694,6 +801,74 @@ static EVENTS: &[GameEvent] = &[
         ],
     },
     GameEvent {
+        id: "adventurers_calling",
+        title: "An Adventurer's Calling",
+        text: "A scarred veteran watches you work and names the calling in you.",
+        min_age: 15,
+        max_age: 22,
+        require_trait: None,
+        exclude_trait: None,
+        repeatable: false,
+        choices: &[
+            choice(
+                "Take up the sword",
+                o(
+                    0,
+                    0,
+                    &[("combat", 2)],
+                    &["Brave"],
+                    &[],
+                    Some("You began training as a fighter."),
+                )
+                .with_profession("Fighter")
+                .with_class(Class::Fighter)
+                .with_xp(40),
+            ),
+            choice(
+                "Learn the quiet arts",
+                o(
+                    0,
+                    0,
+                    &[("stealth", 2)],
+                    &["Sneaky"],
+                    &[],
+                    Some("You learned the rogue's quiet arts."),
+                )
+                .with_profession("Rogue")
+                .with_class(Class::Rogue)
+                .with_xp(40),
+            ),
+            choice(
+                "Study the arcane",
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 2)],
+                    &["Curious"],
+                    &[],
+                    Some("You opened your first spellbook."),
+                )
+                .with_profession("Wizard")
+                .with_class(Class::Wizard)
+                .with_xp(40),
+            ),
+            choice(
+                "Take your vows",
+                o(
+                    0,
+                    0,
+                    &[("knowledge", 1), ("charm", 1)],
+                    &["Kind"],
+                    &[],
+                    Some("You took your vows and swore to serve."),
+                )
+                .with_profession("Cleric")
+                .with_class(Class::Cleric)
+                .with_xp(40),
+            ),
+        ],
+    },
+    GameEvent {
         id: "first_profession",
         title: "Choosing a Trade",
         text: "The time has come to choose how you will earn a living.",
@@ -834,16 +1009,27 @@ static EVENTS: &[GameEvent] = &[
         exclude_trait: None,
         repeatable: true,
         choices: &[
-            choice(
+            checked_choice(
                 "Fight for your home",
+                Check::new(Ability::Con, 13),
                 o(
                     100,
-                    -14,
+                    -5,
                     &[("combat", 5)],
                     &["Veteran", "Brave"],
                     &[],
-                    Some("You fought in the war."),
-                ),
+                    Some("You fought in the war and came home."),
+                )
+                .with_xp(60),
+                o(
+                    20,
+                    -20,
+                    &[("combat", 2)],
+                    &["Veteran"],
+                    &[],
+                    Some("The war nearly took you; the veterans carried you out."),
+                )
+                .with_xp(20),
             ),
             choice(
                 "Flee to another land",
@@ -965,7 +1151,8 @@ static EVENTS: &[GameEvent] = &[
                     &[],
                     Some("You trained as a knight."),
                 )
-                .with_profession("Knight"),
+                .with_profession("Knight")
+                .with_xp(60),
             ),
             choice(
                 "Enter the tournament",
@@ -976,7 +1163,8 @@ static EVENTS: &[GameEvent] = &[
                     &[],
                     &[],
                     Some("You rode in a tournament."),
-                ),
+                )
+                .with_xp(30),
             ),
             choice(
                 "Decline the offer",
@@ -1058,8 +1246,18 @@ static EVENTS: &[GameEvent] = &[
                     Some("You carried letters for a season and came back with coin."),
                 ),
             ),
-            choice(
+            checked_choice(
                 "Race the other riders",
+                Check::new(Ability::Dex, 12),
+                o(
+                    40,
+                    -3,
+                    &[("mobility", 2)],
+                    &[],
+                    &[],
+                    Some("You won the race and the purse that came with it."),
+                )
+                .with_xp(30),
                 o(
                     10,
                     -6,
@@ -1067,7 +1265,8 @@ static EVENTS: &[GameEvent] = &[
                     &["Bold"],
                     &[],
                     Some("You lost the race and won a reputation."),
-                ),
+                )
+                .with_xp(10),
             ),
             choice(
                 "Rest at the inn instead",
@@ -1092,16 +1291,27 @@ static EVENTS: &[GameEvent] = &[
         exclude_trait: None,
         repeatable: true,
         choices: &[
-            choice(
+            checked_choice(
                 "Draw your blade",
+                Check::new(Ability::Str, 13),
                 o(
                     20,
-                    -8,
+                    -4,
                     &[("combat", 2)],
                     &["Veteran"],
                     &[],
                     Some("You drove them off and kept their takings."),
-                ),
+                )
+                .with_xp(40),
+                o(
+                    -10,
+                    -15,
+                    &[("combat", 1)],
+                    &[],
+                    &[],
+                    Some("They were quicker with knives; you limped away poorer."),
+                )
+                .with_xp(10),
             ),
             choice(
                 "Pay the toll",
@@ -1330,7 +1540,8 @@ pub fn event_by_id(id: &str) -> Option<PendingEvent> {
         .map(|event| PendingEvent { event })
 }
 
-/// Returns whether the character can afford the given choice.
+/// Returns whether the character can afford the given choice. For checked
+/// choices `outcome` already holds the worst case (see [`checked_choice`]).
 pub fn can_choose(state: &GameState, choice: &Choice) -> bool {
     choice.outcome.gold_delta >= 0
         || state
@@ -1416,6 +1627,10 @@ pub fn age_one_year(state: &mut GameState) -> Option<PendingEvent> {
 
 /// Applies the chosen outcome and appends a `LifeEvent` with the next
 /// `sequence`. `choice` must be in bounds of `event.event.choices`.
+///
+/// When the choice carries a check, the d20 is rolled here — through
+/// `state.rng`, keeping the whole life reproducible from its seed — and the
+/// roll is written into the chronicle line.
 pub fn apply_choice(state: &mut GameState, event: &PendingEvent, choice: usize) {
     if !state.character.is_alive {
         state.pending_event_id = None;
@@ -1423,7 +1638,30 @@ pub fn apply_choice(state: &mut GameState, event: &PendingEvent, choice: usize) 
     }
     state.pending_event_id = None;
     let ch = &event.event.choices[choice];
-    apply_outcome(state, &ch.outcome);
+
+    let (outcome, roll_note): (&Outcome, Option<String>) = match &ch.check {
+        Some(check) => {
+            let score = state.character.ability(check.ability);
+            let result = crate::dice::roll_check(&mut state.rng, score, check);
+            let resolved = if result.success {
+                ch.success.as_ref().unwrap_or(&ch.outcome)
+            } else {
+                ch.failure.as_ref().unwrap_or(&ch.outcome)
+            };
+            let note = format!(
+                " [d20: {}{:+} = {} vs DC {} — {}]",
+                result.die,
+                result.modifier,
+                result.total,
+                check.dc,
+                if result.success { "success" } else { "failure" }
+            );
+            (resolved, Some(note))
+        }
+        None => (&ch.outcome, None),
+    };
+
+    let leveled_to = apply_outcome(state, outcome);
 
     // A marriage gives the spouse a name; a birth gives the family a child.
     if state.character.spouse.is_none() && state.character.traits.contains("Married") {
@@ -1435,14 +1673,32 @@ pub fn apply_choice(state: &mut GameState, event: &PendingEvent, choice: usize) 
         crate::dynasty::add_heir(state, CHILD_NAMES[index], 0);
     }
 
-    let description = ch.outcome.log.unwrap_or(ch.label);
-    record_event(state, event.event.id, event.event.title, description);
+    let mut description = outcome.log.unwrap_or(ch.label).to_string();
+    if let Some(note) = roll_note {
+        description.push_str(&note);
+    }
+    record_event(state, event.event.id, event.event.title, &description);
+
+    if let Some(level) = leveled_to {
+        let level_note = format!(
+            "Reached level {level}{}.",
+            state
+                .character
+                .class
+                .map(|class| format!(" ({})", class.name()))
+                .unwrap_or_default()
+        );
+        record_event(state, "level_up", "Level Up", &level_note);
+    }
+
     if state.character.health <= 0 {
         die(state, "fatal injuries");
     }
 }
 
-fn apply_outcome(state: &mut GameState, o: &Outcome) {
+/// Applies an outcome to the character. Returns the new level when the XP
+/// gain pushed the character across one or more thresholds.
+fn apply_outcome(state: &mut GameState, o: &Outcome) -> Option<u32> {
     let c = &mut state.character;
     c.gold = c.gold.saturating_add(o.gold_delta).max(0);
     c.health = c.health.saturating_add(o.health_delta).clamp(0, 100);
@@ -1459,6 +1715,20 @@ fn apply_outcome(state: &mut GameState, o: &Outcome) {
     if let Some(prof) = o.set_profession {
         c.profession = Some(prof.to_string());
     }
+    if let Some(class) = o.set_class {
+        c.class = Some(class);
+    }
+
+    c.xp = c.xp.saturating_add(o.xp_delta);
+    let mut leveled = None;
+    while c.level < crate::class::MAX_LEVEL && c.xp >= crate::class::xp_for_level(c.level + 1) {
+        c.level += 1;
+        // Average hit-die HP on level up, D&D "take the average" rule.
+        let gain = crate::class::level_up_hp_gain(c.class);
+        c.health = c.health.saturating_add(gain).clamp(0, 100);
+        leveled = Some(c.level);
+    }
+    leveled
 }
 
 fn pick_event(state: &mut GameState) -> Option<PendingEvent> {
@@ -1735,7 +2005,8 @@ mod tests {
         let war = event_by_id("war_call").expect("war_call event exists");
         state.pending_event_id = Some("war_call".to_string());
 
-        // Choice 0 ("Fight for your home") deals -14 HP.
+        // Choice 0 ("Fight for your home") is a CON check: success costs 5 HP,
+        // failure costs 20 — at 5 HP the character dies on either branch.
         apply_choice(&mut state, &war, 0);
         assert!(!state.character.is_alive);
         assert_eq!(state.character.health, 0);
@@ -1777,6 +2048,20 @@ mod tests {
         // Even if called directly, gold clamps at 0.
         apply_choice(&mut state, &fever, 2);
         assert_eq!(state.character.gold, 0);
+    }
+
+    #[test]
+    fn checked_choices_use_the_worst_case_for_affordability() {
+        // bandit_road "Draw your blade": success +20 gold, failure -10 gold.
+        let bandits = event_by_id("bandit_road").unwrap();
+        let draw = &bandits.event.choices[0];
+        assert!(draw.check.is_some());
+
+        let mut state = GameState::new("Broke", "Human", 5);
+        state.character.gold = 5;
+        assert!(!can_choose(&state, draw), "5 gold cannot cover the -10 failure");
+        state.character.gold = 10;
+        assert!(can_choose(&state, draw), "10 gold covers the worst case");
     }
 
     #[test]
@@ -1965,5 +2250,162 @@ mod tests {
             is_eligible(fever.event, &state),
             "fever is eligible again once the cooldown has passed"
         );
+    }
+
+    // ---- D&D layer ----
+
+    #[test]
+    fn checked_choice_rolls_and_writes_the_roll_into_the_chronicle() {
+        let mut state = GameState::new("Roller", "Human", 42);
+        state.character.age_years = 30;
+        state.character.traits.insert("Armed".to_string());
+        let bandits = event_by_id("bandit_road").unwrap();
+        state.pending_event_id = Some("bandit_road".to_string());
+
+        apply_choice(&mut state, &bandits, 0); // "Draw your blade": STR vs DC 13.
+
+        let last = state.event_log.last().unwrap();
+        assert_eq!(last.event_type, "bandit_road");
+        assert!(
+            last.description.contains("[d20:"),
+            "the chronicle must record the roll: {}",
+            last.description
+        );
+        assert!(
+            last.description.contains("vs DC 13"),
+            "the chronicle must record the DC: {}",
+            last.description
+        );
+    }
+
+    #[test]
+    fn checked_choice_follows_the_dice_for_both_branches() {
+        // Scan seeds until both branches have been observed, then pin their
+        // outcomes: success on bandit_road costs 4 HP, failure costs 15.
+        let mut saw_success = false;
+        let mut saw_failure = false;
+        for seed in 0..300u64 {
+            let mut state = GameState::new("Duelist", "Human", seed);
+            state.character.health = 100;
+            state.character.traits.insert("Armed".to_string());
+            let bandits = event_by_id("bandit_road").unwrap();
+
+            apply_choice(&mut state, &bandits, 0);
+
+            let last = state.event_log.last().unwrap();
+            if last.description.contains("success") {
+                assert_eq!(state.character.health, 96, "seed {seed}");
+                assert_eq!(state.character.gold, 20, "seed {seed}");
+                saw_success = true;
+            } else {
+                assert_eq!(state.character.health, 85, "seed {seed}");
+                assert_eq!(state.character.gold, 0, "seed {seed}: gold clamps at 0");
+                saw_failure = true;
+            }
+            if saw_success && saw_failure {
+                break;
+            }
+        }
+        assert!(saw_success, "never observed a successful bandit check");
+        assert!(saw_failure, "never observed a failed bandit check");
+    }
+
+    #[test]
+    fn same_seed_same_dice_for_checked_choices() {
+        let roll_once = |seed: u64| {
+            let mut state = GameState::new("Twin", "Human", seed);
+            state.character.age_years = 30;
+            state.character.traits.insert("Armed".to_string());
+            let bandits = event_by_id("bandit_road").unwrap();
+            apply_choice(&mut state, &bandits, 0);
+            state.event_log.last().unwrap().description.clone()
+        };
+        assert_eq!(roll_once(77), roll_once(77));
+        // And the RNG stream advanced identically for everything downstream.
+        let mut a = GameState::new("Twin", "Human", 77);
+        let mut b = GameState::new("Twin", "Human", 77);
+        a.character.id = b.character.id;
+        a.character.traits.insert("Armed".to_string());
+        b.character.traits.insert("Armed".to_string());
+        a.character.age_years = 30;
+        b.character.age_years = 30;
+        let bandits = event_by_id("bandit_road").unwrap();
+        apply_choice(&mut a, &bandits, 0);
+        apply_choice(&mut b, &bandits, 0);
+        assert_eq!(a.rng.state(), b.rng.state());
+    }
+
+    #[test]
+    fn adventurers_calling_sets_class_and_awards_xp() {
+        let mut state = GameState::new("Called", "Human", 5);
+        state.character.age_years = 16;
+        let calling = event_by_id("adventurers_calling").unwrap();
+
+        apply_choice(&mut state, &calling, 0); // "Take up the sword".
+
+        assert_eq!(state.character.class, Some(Class::Fighter));
+        assert_eq!(state.character.profession.as_deref(), Some("Fighter"));
+        assert_eq!(state.character.xp, 40);
+        assert_eq!(state.character.level, 1, "40 xp is below the 300 threshold");
+        assert!(state.character.traits.contains("Brave"));
+    }
+
+    #[test]
+    fn xp_threshold_crossing_levels_up_with_hit_die_hp() {
+        let mut state = GameState::new("Climber", "Human", 5);
+        state.character.age_years = 16;
+        state.character.xp = 290; // 40 more pushes past the 300 threshold.
+        state.character.health = 50;
+        let calling = event_by_id("adventurers_calling").unwrap();
+
+        apply_choice(&mut state, &calling, 0); // Fighter: d10 -> +6 HP on level up.
+
+        assert_eq!(state.character.level, 2);
+        assert_eq!(state.character.health, 56, "50 + 6 hit-die HP");
+        let level_ups: Vec<_> = state
+            .event_log
+            .iter()
+            .filter(|ev| ev.event_type == "level_up")
+            .collect();
+        assert_eq!(level_ups.len(), 1);
+        assert!(level_ups[0].description.contains("level 2"));
+        assert!(level_ups[0].description.contains("Fighter"));
+    }
+
+    #[test]
+    fn multiple_levels_can_be_crossed_at_once_and_cap_at_twenty() {
+        let mut state = GameState::new("Veteran", "Human", 5);
+        state.character.class = Some(Class::Wizard);
+        state.character.xp = crate::class::xp_for_level(3) - 1;
+        let windfall = event_by_id("windfall").unwrap();
+
+        // windfall grants no xp; grant xp directly through an outcome instead:
+        // reuse the class-calling event for a +40 xp outcome.
+        state.character.age_years = 16;
+        let calling = event_by_id("adventurers_calling").unwrap();
+        apply_choice(&mut state, &calling, 0);
+
+        // 899 + 40 = 939 -> level 3 (900), not level 4 (1800).
+        assert_eq!(state.character.level, 3);
+
+        // A monstrous xp grant caps at MAX_LEVEL rather than overflowing.
+        state.character.xp = i64::MAX - 10;
+        apply_choice(&mut state, &calling, 0);
+        assert_eq!(state.character.level, crate::class::MAX_LEVEL);
+        let _ = windfall;
+    }
+
+    #[test]
+    fn xp_accumulates_from_checked_event_outcomes() {
+        let mut state = GameState::new("Soldier", "Human", 3);
+        state.character.age_years = 30;
+        state.character.traits.insert("Armed".to_string());
+        let bandits = event_by_id("bandit_road").unwrap();
+
+        let before = state.character.xp;
+        apply_choice(&mut state, &bandits, 0);
+        let after = state.character.xp;
+        assert!(after > before, "a fought bandit must grant xp");
+        assert!(after - before == 40 || after - before == 10);
     }
 }
