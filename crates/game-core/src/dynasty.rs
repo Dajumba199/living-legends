@@ -2,7 +2,7 @@
 //!
 //! Pure functions over `&mut GameState`: no I/O, no randomness. A life ends,
 //! the eldest child picks it up, half the estate goes with them, and a slice of
-//! the parent's traits and skills carries over.
+//! the parent's traits, skills and ability scores carries over.
 
 use crate::character::{Character, Heir};
 use crate::life::record_event;
@@ -13,6 +13,11 @@ const ESTATE_SHARE_DIVISOR: i64 = 2;
 
 /// Inherited skills start at a third of the parent's, so a bloodline compounds.
 const SKILL_INHERITANCE_DIVISOR: i64 = 3;
+
+/// Inherited ability scores start at half the parent's (minimum 3): talent
+/// runs in families, but every generation re-rolls its own potential.
+const ABILITY_INHERITANCE_DIVISOR: i64 = 2;
+const MIN_INHERITED_ABILITY: i64 = 3;
 
 /// Marries the character to `spouse` (kept as a name; NPCs are not simulated yet).
 pub fn marry(state: &mut GameState, spouse: &str) {
@@ -67,12 +72,24 @@ pub fn succeed(state: &mut GameState) -> Option<Heir> {
         .map(|(skill, value)| (skill.clone(), value / SKILL_INHERITANCE_DIVISOR))
         .filter(|(_, value)| *value > 0)
         .collect();
+    let attributes = state
+        .character
+        .attributes
+        .iter()
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                (*value / ABILITY_INHERITANCE_DIVISOR).max(MIN_INHERITED_ABILITY),
+            )
+        })
+        .collect();
 
     let mut successor = Character::new(heir.name.clone(), state.character.species.clone());
     successor.age_years = heir.age_years;
     successor.gold = inherited_gold;
     successor.traits = traits;
     successor.skills = skills;
+    successor.attributes = attributes;
     successor.inventory = state.character.inventory.clone();
     successor.children = state.character.children[1..].to_vec();
 
@@ -85,4 +102,48 @@ pub fn succeed(state: &mut GameState) -> Option<Heir> {
     );
     record_event(state, "succession", "The Line Continues", &description);
     Some(heir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ability::Ability;
+    use crate::class::Class;
+
+    #[test]
+    fn successor_inherits_half_ability_scores_with_a_floor() {
+        let mut state = GameState::new("Parent", "Human", 5);
+        state.character.attributes.insert("str".to_string(), 18);
+        state.character.attributes.insert("wis".to_string(), 4);
+        state.character.attributes.insert("cha".to_string(), 15);
+        state.character.attributes.insert("int".to_string(), 9);
+        crate::dynasty::add_heir(&mut state, "Kid", 20);
+
+        let heir = crate::dynasty::succeed(&mut state).expect("an heir continues the line");
+        assert_eq!(heir.name, "Kid");
+
+        // 18 -> 9, 4 -> 2 then floored to 3, 15 -> 7, 9 -> 4.
+        assert_eq!(state.character.ability(Ability::Str), 9);
+        assert_eq!(state.character.ability(Ability::Wis), 3);
+        assert_eq!(state.character.ability(Ability::Cha), 7);
+        assert_eq!(state.character.ability(Ability::Int), 4);
+        // A successor starts fresh: level 1, no class, no xp.
+        assert_eq!(state.character.level, 1);
+        assert_eq!(state.character.xp, 0);
+        assert!(state.character.class.is_none());
+    }
+
+    #[test]
+    fn successor_does_not_inherit_class_or_level() {
+        let mut state = GameState::new("Legend", "Human", 7);
+        state.character.class = Some(Class::Fighter);
+        state.character.level = 9;
+        state.character.xp = 5000;
+        crate::dynasty::add_heir(&mut state, "Heir", 30);
+
+        crate::dynasty::succeed(&mut state);
+        assert!(state.character.class.is_none());
+        assert_eq!(state.character.level, 1);
+        assert_eq!(state.character.xp, 0);
+    }
 }

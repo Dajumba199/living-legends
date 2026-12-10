@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use uuid::Uuid;
 
 use game_core::{
-    Character, GameCalendar, GameState, Heir, InventoryItem, LifeEvent, RngState, World,
+    Character, Class, GameCalendar, GameState, Heir, InventoryItem, LifeEvent, RngState, World,
 };
 
 use crate::error::{Result, StorageError};
@@ -334,8 +334,8 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
     let c = &state.character;
     let cid = c.id.to_string();
     tx.execute(
-        "INSERT INTO characters (id, save_id, name, species, age_years, health, gold, is_alive, profession, spouse)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO characters (id, save_id, name, species, age_years, health, gold, is_alive, profession, spouse, xp, level, class)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             cid,
             save_id,
@@ -347,6 +347,9 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
             c.is_alive as i64,
             c.profession,
             c.spouse,
+            c.xp,
+            c.level as i64,
+            c.class.map(|class| class.name()),
         ],
     )?;
     {
@@ -449,9 +452,22 @@ fn write_state_tables(tx: &Transaction, save_id: &str, state: &GameState) -> Res
 }
 
 fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
-    let (cid, name, species, age_years, health, gold, is_alive, profession, spouse) = conn
+    let (
+        cid,
+        name,
+        species,
+        age_years,
+        health,
+        gold,
+        is_alive,
+        profession,
+        spouse,
+        xp,
+        level,
+        class_name,
+    ) = conn
         .query_row(
-            "SELECT id, name, species, age_years, health, gold, is_alive, profession, spouse
+            "SELECT id, name, species, age_years, health, gold, is_alive, profession, spouse, xp, level, class
              FROM characters WHERE save_id = ?1 ORDER BY rowid ASC LIMIT 1",
             [save_id],
             |r| {
@@ -465,6 +481,9 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
                     r.get::<_, i64>(6)?,
                     r.get::<_, Option<String>>(7)?,
                     r.get::<_, Option<String>>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, i64>(10)?,
+                    r.get::<_, Option<String>>(11)?,
                 ))
             },
         )
@@ -636,6 +655,9 @@ fn read_state(conn: &Connection, save_id: &str) -> Result<GameState> {
             inventory,
             spouse,
             children: heirs,
+            xp,
+            level: to_u32(level, "characters.level")?.max(1),
+            class: class_name.as_deref().and_then(Class::from_name),
         },
         world: World {
             name: world_name,
