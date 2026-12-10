@@ -23,6 +23,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_dynasty",
         include_str!("../migrations/0003_dynasty.sql"),
     ),
+    (
+        "0004_character_progression",
+        include_str!("../migrations/0004_character_progression.sql"),
+    ),
 ];
 
 pub fn run(conn: &Connection) -> Result<()> {
@@ -160,5 +164,58 @@ mod tests {
                 "redundant index {dropped} should have been dropped"
             );
         }
+    }
+
+    #[test]
+    fn migration_0004_adds_progression_columns_with_defaults() {
+        let conn = Connection::open_in_memory().unwrap();
+        run(&conn).unwrap();
+
+        let cols: Vec<(String, i64, Option<i64>)> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(characters)").unwrap();
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(3)?,          // notnull
+                        r.get::<_, Option<i64>>(4)?,  // dflt_value
+                    ))
+                })
+                .unwrap();
+            rows.collect::<std::result::Result<_, _>>().unwrap()
+        };
+        let find = |name: &str| cols.iter().find(|(c, _, _)| c == name);
+        let (_, xp_notnull, xp_default) = find("xp").expect("xp column");
+        assert_eq!(*xp_notnull, 1);
+        assert_eq!(*xp_default, Some(0));
+        let (_, level_notnull, level_default) = find("level").expect("level column");
+        assert_eq!(*level_notnull, 1);
+        assert_eq!(*level_default, Some(1));
+        let (_, class_notnull, _) = find("class").expect("class column");
+        assert_eq!(*class_notnull, 0, "class must be nullable");
+
+        // A row inserted the old way (no progression columns named) still
+        // works and picks up the defaults.
+        conn.execute(
+            "INSERT INTO saves (id, name, save_version) VALUES ('x', 'legacy', 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO characters (id, save_id, name, species, age_years, health, gold, is_alive)
+             VALUES ('c', 'x', 'Old', 'Human', 40, 80, 12, 1)",
+            [],
+        )
+        .unwrap();
+        let (xp, level, class): (i64, i64, Option<String>) = conn
+            .query_row(
+                "SELECT xp, level, class FROM characters WHERE id = 'c'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(xp, 0);
+        assert_eq!(level, 1);
+        assert!(class.is_none());
     }
 }
