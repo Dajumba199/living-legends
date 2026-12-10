@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Living Legends (Phase 1 Spike)"
-run/main_scene="res://scenes/spike_dashboard.tscn"
+config/name="Living Legends"
+run/main_scene="res://scenes/main_dashboard.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]

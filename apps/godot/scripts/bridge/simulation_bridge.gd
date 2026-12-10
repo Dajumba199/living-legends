@@ -23,13 +23,28 @@ func is_native_available() -> bool:
 
 
 func execute(command_type: String, payload: Dictionary = {}) -> Dictionary:
-	_command_counter += 1
+	return execute_command(command_type, payload, -1, "")
+
+
+func execute_command(
+	command_type: String,
+	payload: Dictionary = {},
+	expected_revision: int = -1,
+	explicit_command_id: String = ""
+) -> Dictionary:
+	var cmd_id: String = explicit_command_id
+	if cmd_id.is_empty():
+		_command_counter += 1
+		cmd_id = "gd-%d" % _command_counter
+
 	var req := {
 		"protocol_version": PROTOCOL_VERSION,
-		"command_id": "gd-%d" % _command_counter,
+		"command_id": cmd_id,
 		"command_type": command_type,
 		"payload": payload,
 	}
+	if expected_revision >= 0:
+		req["expected_revision"] = expected_revision
 	return execute_raw(JSON.stringify(req))
 
 
@@ -86,5 +101,53 @@ func create_life(character_name: String, species: String, seed: int = -1) -> Dic
 	return execute("session.create_life", payload)
 
 
+func delete_save(save_id: String) -> Dictionary:
+	return execute("session.delete_save", {"save_id": save_id})
+
+
+func backup_db(backup_path: String) -> Dictionary:
+	return execute("session.backup_db", {"path": backup_path})
+
+
 func get_dashboard(save_id: String) -> Dictionary:
 	return execute("snapshot.dashboard", {"save_id": save_id})
+
+
+func advance_year(save_id: String, expected_revision: int = -1, cmd_id: String = "") -> Dictionary:
+	return execute_command("turn.advance_year", {"save_id": save_id}, expected_revision, cmd_id)
+
+
+func choose_option(
+	save_id: String,
+	choice_index: int,
+	expected_revision: int = -1,
+	cmd_id: String = ""
+) -> Dictionary:
+	return execute_command(
+		"decision.choose",
+		{"save_id": save_id, "choice_index": choice_index},
+		expected_revision,
+		cmd_id
+	)
+
+
+func shop_catalog(save_id: String) -> Dictionary:
+	return execute("shop.catalog", {"save_id": save_id})
+
+
+func buy_item(
+	save_id: String,
+	item_id: String,
+	expected_revision: int = -1,
+	cmd_id: String = ""
+) -> Dictionary:
+	return execute_command(
+		"shop.buy",
+		{"save_id": save_id, "item_id": item_id},
+		expected_revision,
+		cmd_id
+	)
+
+
+func succeed_life(save_id: String, expected_revision: int = -1, cmd_id: String = "") -> Dictionary:
+	return execute_command("dynasty.succeed", {"save_id": save_id}, expected_revision, cmd_id)

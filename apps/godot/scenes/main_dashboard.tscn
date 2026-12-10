@@ -1,0 +1,222 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/app/main_dashboard.gd" id="1_main"]
+
+[node name="MainDashboard" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="RootVBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TopBar" type="HFlowContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="SaveSelector" type="OptionButton" parent="Margin/RootVBox/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 44)
+layout_mode = 2
+
+[node name="NewLifeToggleButton" type="Button" parent="Margin/RootVBox/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+text = "+ New Life"
+
+[node name="BackupButton" type="Button" parent="Margin/RootVBox/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 44)
+layout_mode = 2
+text = "Backup"
+
+[node name="ReloadButton" type="Button" parent="Margin/RootVBox/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 44)
+layout_mode = 2
+text = "Reload"
+
+[node name="BridgeStatusLabel" type="Label" parent="Margin/RootVBox/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Initializing bridge..."
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="NewLifePanel" type="PanelContainer" parent="Margin/RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="NewLifeVBox" type="VBoxContainer" parent="Margin/RootVBox/NewLifePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NewLifeTitle" type="Label" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox"]
+layout_mode = 2
+text = "Start a New Life"
+
+[node name="NewLifeFields" type="HFlowContainer" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="NameInput" type="LineEdit" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox/NewLifeFields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 44)
+layout_mode = 2
+text = "Aria"
+placeholder_text = "Name"
+
+[node name="SpeciesInput" type="LineEdit" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox/NewLifeFields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+text = "Human"
+placeholder_text = "Species"
+
+[node name="SeedInput" type="LineEdit" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox/NewLifeFields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 44)
+layout_mode = 2
+placeholder_text = "Seed (optional)"
+
+[node name="CreateLifeButton" type="Button" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox/NewLifeFields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 44)
+layout_mode = 2
+text = "Create Life"
+
+[node name="CancelNewLifeButton" type="Button" parent="Margin/RootVBox/NewLifePanel/NewLifeVBox/NewLifeFields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 44)
+layout_mode = 2
+text = "Cancel"
+
+[node name="FeedbackLabel" type="Label" parent="Margin/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Ready."
+autowrap_mode = 3
+
+[node name="CharCard" type="PanelContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+
+[node name="CharVBox" type="VBoxContainer" parent="Margin/RootVBox/CharCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CharHeaderLabel" type="Label" parent="Margin/RootVBox/CharCard/CharVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No Active Life"
+
+[node name="CharStatsLabel" type="Label" parent="Margin/RootVBox/CharCard/CharVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="CharDetailsLabel" type="Label" parent="Margin/RootVBox/CharCard/CharVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="ActionBar" type="HFlowContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+
+[node name="AdvanceYearButton" type="Button" parent="Margin/RootVBox/ActionBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+text = "Advance 1 Year"
+
+[node name="MarketToggleButton" type="Button" parent="Margin/RootVBox/ActionBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 48)
+layout_mode = 2
+text = "Market"
+
+[node name="SucceedButton" type="Button" parent="Margin/RootVBox/ActionBar"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+text = "Continue as Heir"
+
+[node name="DecisionPanel" type="PanelContainer" parent="Margin/RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="DecisionVBox" type="VBoxContainer" parent="Margin/RootVBox/DecisionPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EventTitleLabel" type="Label" parent="Margin/RootVBox/DecisionPanel/DecisionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Event Title"
+
+[node name="EventTextLabel" type="Label" parent="Margin/RootVBox/DecisionPanel/DecisionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="ChoicesBox" type="VBoxContainer" parent="Margin/RootVBox/DecisionPanel/DecisionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MarketPanel" type="PanelContainer" parent="Margin/RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="MarketVBox" type="VBoxContainer" parent="Margin/RootVBox/MarketPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MarketTitle" type="Label" parent="Margin/RootVBox/MarketPanel/MarketVBox"]
+layout_mode = 2
+text = "Market"
+
+[node name="MarketList" type="VBoxContainer" parent="Margin/RootVBox/MarketPanel/MarketVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ChronicleTitle" type="Label" parent="Margin/RootVBox"]
+layout_mode = 2
+text = "Chronicle"
+
+[node name="ChronicleScroll" type="ScrollContainer" parent="Margin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChronicleList" type="VBoxContainer" parent="Margin/RootVBox/ChronicleScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
