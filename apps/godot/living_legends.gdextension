@@ -8,3 +8,5 @@ reloadable = false
 
 windows.debug.x86_64 = "res://bin/windows/debug/game_godot.dll"
 windows.release.x86_64 = "res://bin/windows/release/game_godot.dll"
+android.debug.arm64 = "res://bin/android/debug/arm64-v8a/libgame_godot.so"
+android.release.arm64 = "res://bin/android/release/arm64-v8a/libgame_godot.so"

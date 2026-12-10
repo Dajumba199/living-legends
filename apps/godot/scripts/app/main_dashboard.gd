@@ -130,6 +130,13 @@ func _apply_dashboard(dash: Dictionary) -> void:
 	_current_dashboard = dash
 	_current_revision = int(dash.get("revision", 1))
 	_bridge_status_label.text = "Rust Bridge OK | rev %d" % _current_revision
+	var sel_idx: int = _save_ids.find(_current_save_id)
+	if sel_idx >= 0:
+		_save_selector.set_item_text(sel_idx, "%s (Age %d, Y%d)" % [
+			str(dash.get("save_name", "Save")),
+			int(dash.get("age_years", 0)),
+			int(dash.get("year", 0)),
+		])
 
 	var alive: bool = bool(dash.get("is_alive", false))
 	var state_tag: String = "Alive" if alive else "Deceased"
