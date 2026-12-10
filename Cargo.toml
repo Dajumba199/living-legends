@@ -5,6 +5,7 @@ members = [
     "crates/game-storage",
     "crates/game-cloud",
     "crates/game-cli",
+    "crates/game-godot",
     "apps/desktop/src-tauri",
 ]
 

@@ -1,0 +1,20 @@
+[package]
+name = "game-godot"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "game_godot"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+game-core = { path = "../game-core" }
+game-storage = { path = "../game-storage" }
+godot = { version = "0.5.6", features = ["api-4-7"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
