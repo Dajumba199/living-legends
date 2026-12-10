@@ -4,6 +4,8 @@
 *.db-wal
 *.db-shm
 *.db-journal
+.env
+*.exe
 node_modules/
 dist/
 .DS_Store
