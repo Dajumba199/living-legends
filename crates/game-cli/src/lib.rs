@@ -316,15 +316,23 @@ fn prompt_event_choice(
     writeln!(output, "\n{}", event.event.title)?;
     writeln!(output, "{}", event.event.text)?;
     for (i, ch) in event.event.choices.iter().enumerate() {
+        let check = ch
+            .check
+            .map(|c| {
+                let adv = if c.advantage { ", advantage" } else { "" };
+                format!(" [{} check, DC {}{}]", c.ability.key().to_uppercase(), c.dc, adv)
+            })
+            .unwrap_or_default();
         if can_choose(state, ch) {
-            writeln!(output, "  {}. {}", i + 1, ch.label)?;
+            writeln!(output, "  {}. {}{}", i + 1, ch.label, check)?;
         } else {
             writeln!(
                 output,
-                "  {}. {} [need {} gold]",
+                "  {}. {} [need {} gold]{}",
                 i + 1,
                 ch.label,
-                ch.outcome.gold_delta.unsigned_abs()
+                ch.outcome.gold_delta.unsigned_abs(),
+                check
             )?;
         }
     }
@@ -377,6 +385,11 @@ fn status(state: &GameState) -> String {
         .as_deref()
         .map(|p| format!(", {p}"))
         .unwrap_or_default();
+    let progression = state
+        .character
+        .class
+        .map(|class| format!(", Lv {} {}", state.character.level, class.name()))
+        .unwrap_or_default();
     let skills = if state.character.skills.is_empty() {
         String::new()
     } else {
@@ -404,14 +417,16 @@ fn status(state: &GameState) -> String {
         )
     };
     format!(
-        "Year {} | {} ({}{}), age {}, HP {}, Gold {}{}{}",
+        "Year {} | {} ({}{}{}), age {}, HP {}, Gold {}, XP {}{}{}",
         state.calendar.year,
         state.character.name,
         state.character.species,
         profession,
+        progression,
         state.character.age_years,
         state.character.health,
         state.character.gold,
+        state.character.xp,
         skills,
         traits,
     )
@@ -426,6 +441,19 @@ fn print_summary(state: &GameState, output: &mut impl Write) -> io::Result<()> {
     if let Some(prof) = state.character.profession.as_deref() {
         writeln!(output, "Profession: {prof}")?;
     }
+    if let Some(class) = state.character.class {
+        writeln!(
+            output,
+            "Class: {} (Level {})",
+            class.name(),
+            state.character.level
+        )?;
+        writeln!(output, "XP: {}", state.character.xp)?;
+    } else {
+        writeln!(output, "Level: {}", state.character.level)?;
+        writeln!(output, "XP: {}", state.character.xp)?;
+    }
+    writeln!(output, "Alignment: {}", state.character.alignment())?;
     writeln!(output, "Gold: {}", state.character.gold)?;
     if !state.character.skills.is_empty() {
         let skills = state
